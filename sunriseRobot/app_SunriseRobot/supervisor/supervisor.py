@@ -13,6 +13,7 @@ Message layout: robot_link/panel.py.
 Bound only to the wired link address, never to wlan0 / hotspot / tailscale: it can reboot the robot.
 """
 
+import os
 import sys
 import json
 import time
@@ -85,7 +86,8 @@ class SystemReader:
         return {
             'uptime': read(lambda: round(time.time() - psutil.boot_time(), 1)),
             'cpu_percent': read(lambda: psutil.cpu_percent(interval=None)),
-            'load_average': read(lambda: [round(value, 2) for value in psutil.getloadavg()]),
+            # os, not psutil: psutil.getloadavg() needs psutil 5.6.2, the robot has 5.5.1
+            'load_average': read(lambda: [round(value, 2) for value in os.getloadavg()]),
             'ram': read(self._ram),
             'disk': read(self._disk),
             'temperature_c': read(self._temperature),
@@ -327,7 +329,7 @@ class Supervisor:
         if not isinstance(lines, int) or isinstance(lines, bool) or lines < 1:
             raise ValueError(f'"lines" must be a positive integer, got {lines!r}')
         lines = min(lines, self.log_lines_max)
-        output = _run(['journalctl', '-u', self.main_app_unit, '-n', str(lines), '--no-pager', '-o', 'short'],
+        output = _run(['journalctl', '-q', '-u', self.main_app_unit, '-n', str(lines), '--no-pager', '-o', 'short'],
                       timeout=10)
         return {'lines': output.splitlines()}
 
