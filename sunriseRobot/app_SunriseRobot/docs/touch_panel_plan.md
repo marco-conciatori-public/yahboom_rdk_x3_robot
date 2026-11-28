@@ -68,7 +68,7 @@ command names go into `robot_link` too, so both sides agree on them in one place
 - ROS2 on/off, lidar listener on/off, Jetson command link connected, voice session active
 
 **Controls page**: next/previous mode, sub-mode, target, vision model; speed +/-; headlight on/off and
-brightness; internal lights; fan; toggles for lidar, hotspot, ROS2.
+brightness; internal lights; toggles for lidar, hotspot, ROS2.
 
 **Threads page**: one row per main-app thread, green / yellow / red, with time since last activity and last
 error message.
@@ -119,8 +119,7 @@ Each step is useful on its own, in this order.
   It is not latched: a joystick held at that moment keeps driving.
 - Dead panel detection with TCP keepalive + `TCP_USER_TIMEOUT` (about 10 s), so a Jetson losing power does not
   leave a sender blocked for minutes.
-- Not in the status (comes with the supervisor, step 4): CPU, RAM, temperature, disk, IPs, Tailscale. The fan
-  runs as its own service, so fan control is also for the supervisor.
+- Not in the status (comes with the supervisor, step 4): CPU, RAM, temperature, disk, IPs, Tailscale.
 
 ### 4. Supervisor (RDK X3, separate service) - done, tested on the robot
 - Own systemd unit, own config file, very small, no robot imports beyond `robot_link`.
@@ -134,8 +133,8 @@ Each step is useful on its own, in this order.
   `get_log` (last N journal lines), `reboot` and `shutdown` (both need `"confirm": true`, run 1 s after the reply).
 - Dropped "restart ROS2": since step 1 the ROS2 processes are children of the main app; the panel endpoint
   toggles them, and when the main app is down they are gone anyway.
-- Not done: fan control. The fan is on the same I2C chip (0x0d) as the internal lights the main app drives, and
-  `robot_fan` only switches it on at boot; to decide who owns it before adding an on/off.
+- No fan control, decided 2026-11-28: the fan stays automatic (`robot_fan` switches it on at boot), so it cannot
+  be turned off by mistake and takes no space on the small screen. The panel only shows the `robot_fan` state.
 
 ### 5. Panel app (Jetson, `voice_robot_interaction` repo)
 - pygame, full screen, config file with RDK X3 address, ports, page layout options.
