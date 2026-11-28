@@ -1,7 +1,7 @@
 # Touch panel plan
 
 Onboard touchscreen to monitor the robot and switch things on/off without a PC, joystick or phone.
-Status: steps 1-2 done, step 3 implemented, screen bought (2026-11-28).
+Status: steps 1-3 done, screen bought (2026-11-28).
 
 ## Decisions
 
@@ -104,7 +104,7 @@ Each step is useful on its own, in this order.
   it also shows whether the expansion board is talking), the ethernet server and audio bridge accept loops.
   Not covered: per-connection ethernet handler threads and the ROS2 node spinner threads.
 
-### 3. Panel endpoint (RDK X3, main app) - implemented, not yet tested on the robot
+### 3. Panel endpoint (RDK X3, main app) - done, tested on the robot
 - New server in `ethernet_connection/`, config in `configs/panel_server.yaml` (host, port, status rate).
 - Status message built from RobotHead / RobotBody state plus the thread registry.
 - Command whitelist mapping names to RobotHead methods (`next_mode`, `toggle_lidar_listener`,
