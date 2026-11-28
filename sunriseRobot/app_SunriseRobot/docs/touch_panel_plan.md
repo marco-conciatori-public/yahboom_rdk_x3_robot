@@ -1,7 +1,7 @@
 # Touch panel plan
 
 Onboard touchscreen to monitor the robot and switch things on/off without a PC, joystick or phone.
-Status: steps 1-4 done, screen bought (2026-11-28).
+Status: steps 1-4 done, step 5 implemented (autostart waits for the screen), screen bought (2026-11-28).
 
 ## Decisions
 
@@ -24,7 +24,8 @@ Status: steps 1-4 done, screen bought (2026-11-28).
   same with or without an X server (KMS/DRM has no rotation), and needs no xorg touch calibration matrix.
   The screen can then be mounted either way; the orientation is a config choice, not a code change.
 - **Separate process**, own systemd service with `Restart=always`. Never a thread inside another program.
-- **pygame**, drawing full screen. Goal: no desktop needed (see *Display without a desktop*).
+- **pygame**, drawing full screen. It runs on the Jetson's desktop X server: the Jetson has no `/dev/dri`, so
+  SDL cannot draw without X (see *Display without a desktop*).
 - **No driving** of wheels or arm from the panel. Only status, settings, toggles and a STOP button.
 - **The panel never touches robot hardware.** Every action goes through a program on the RDK X3 that owns it.
 - Still a network client: the RDK X3 address is a config value, so the panel could later run on the RDK X3
@@ -136,12 +137,28 @@ Each step is useful on its own, in this order.
 - No fan control, decided 2026-11-28: the fan stays automatic (`robot_fan` switches it on at boot), so it cannot
   be turned off by mistake and takes no space on the small screen. The panel only shows the `robot_fan` state.
 
-### 5. Panel app (Jetson, `voice_robot_interaction` repo)
+### 5. Panel app (Jetson, `voice_robot_interaction` repo) - implemented and tested headless, autostart pending
 - pygame, full screen, config file with RDK X3 address, ports, page layout options.
 - Reconnects forever on its own; every widget shows "unknown" rather than stale values when a link is down.
 - Own systemd unit, started at boot.
+- Done as `panel/panel_app.py` (pages, main loop), `panel/links.py` (the two reconnecting links, states ok /
+  stale / down), `panel/ui.py` (mm sizes, rotation, buttons), `configs/panel_app.yaml`, `tests/test_panel.py`.
+  pygame 2.6.1 + psutil installed in the Jetson `.venv` (Python 3.9).
+- Pages: Status (robot, RDK X3, Jetson), Controls (3 x 6 grid), Threads (worst first), System (restart app,
+  reboot, shut down all, journal). STOP always at the bottom (on the right in landscape). Restart / reboot /
+  shutdown need a second tap within 4 s. Every command shows its result in a line above STOP.
+- Portrait is the intended mounting; landscape (`rotation: 90/270`) works but is tighter (the Jetson row of the
+  Status page does not fit).
+- PC development: on Windows the `windows:` section of the config applies (window, scaled, Esc quits, RDK X3 at
+  127.0.0.1 through `ssh -N -L 65436:192.168.10.11:65436 -L 65437:192.168.10.11:65437 root@192.168.1.10`).
+- Tested 2026-11-28 headless (SDL dummy driver) against the real robot, from the PC through the tunnel and on the
+  Jetson over the wired link: both links, target change, STOP, log. Never shown on a real display yet.
+- Start at boot: waits for the screen (step 6). The panel needs the desktop's X server, so it starts inside the
+  desktop session (autostart entry or systemd user unit), and before the screen is attached it would cover
+  the VNC desktop. The Jetson shutdown (`systemctl poweroff`, no sudo) relies on polkit allowing the active
+  session's user, so it is untested until the panel runs inside that session.
 
-### 6. Hardware (screen bought) - do this as soon as it arrives, before step 5
+### 6. Hardware (screen bought) - do this as soon as it arrives
 - Plug into the Jetson: does it show the 720x1280 mode from the screen's EDID (`xrandr` under the desktop)?
 - Touch: does it appear as an input device (`/dev/input/event*`, `evtest`) with absolute coordinates?
 - Power: the Jetson's USB port must give at least 400 mA (Waveshare warns of flicker or failed start otherwise);
@@ -155,9 +172,9 @@ Each step is useful on its own, in this order.
 - **Motor board on crash**: if the main app dies while the robot moves, does the motor board keep the last
   speed? If yes, the supervisor could send a stop on the serial port, but **only after confirming the main
   app process is not running** (two programs on one serial port otherwise). Test before deciding.
-- **Display without a desktop on the Jetson**: SDL's KMS/DRM backend on the Jetson's NVIDIA driver is not
-  guaranteed to work. Fallback: a minimal X server started just for the panel (`xinit`, no desktop
-  environment). Either way it does not depend on the RDK X3 no-GUI work.
-- **Python version on the Jetson**: JetPack 4 ships Python 3.6. Check which pygame version installs there.
+- **Display without a desktop on the Jetson**: answered 2026-11-28, not possible as planned: the Jetson has no
+  `/dev/dri`, so SDL's KMS/DRM backend is out. The panel uses the desktop's X server (gdm autologin as `jetson`
+  is already there). A minimal `xinit` X server would only matter if the Jetson desktop is ever removed.
+- **Python version on the Jetson**: answered, the project venv is Python 3.9.16; pygame 2.6.1 installs from a wheel.
 - Should the panel also show Jetson-side state (voice interaction, arm camera)? Cheap to add since it runs
   there.
