@@ -1,0 +1,345 @@
+"""
+Supervisor of the RDK X3 for the touch panel (see docs/touch_panel_plan.md, step 4).
+
+A small separate service (robot_supervisor.service) that knows nothing about the robot logic, so it keeps answering
+when the main app has crashed or hangs: it reports system stats and runs the recovery actions (restart the main
+app, show its log, reboot, shut down). It imports nothing from the main app, only robot_link (and psutil).
+
+The panel connects here over the wired link. Per connection a sender thread pushes a system status every
+status_interval seconds (also the heartbeat) and the command results; a receiver thread reads commands. Every
+command is quick (systemctl --no-block, journalctl), so they run right on the receiver thread.
+Message layout: robot_link/panel.py.
+
+Bound only to the wired link address, never to wlan0 / hotspot / tailscale: it can reboot the robot.
+"""
+
+import sys
+import json
+import time
+import queue
+import socket
+import threading
+import subprocess
+from pathlib import Path
+
+import psutil
+
+# app_SunriseRobot/, which holds robot_link and configs/, found from this file so the working directory does not matter
+APP_FOLDER = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(APP_FOLDER))
+
+from robot_link import panel  # noqa: E402
+from robot_link import protocol  # noqa: E402
+from robot_link import config  # noqa: E402
+from robot_link.common import print_exception  # noqa: E402
+
+CONFIG_PATH = APP_FOLDER / 'configs' / 'supervisor.yaml'
+
+# dead-peer detection, as in ethernet_connection/panel_server.py
+_KEEPALIVE_OPTIONS = (('TCP_KEEPIDLE', 5), ('TCP_KEEPINTVL', 2), ('TCP_KEEPCNT', 3), ('TCP_USER_TIMEOUT', 10000))
+
+
+def _configure_socket(connection) -> None:
+    connection.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+    for option, value in _KEEPALIVE_OPTIONS:
+        if hasattr(socket, option):
+            try:
+                connection.setsockopt(socket.IPPROTO_TCP, getattr(socket, option), value)
+            except OSError:
+                pass
+    connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+
+def _run(command: list, timeout: float = 5.0) -> str:
+    """Run a command and return its stdout. Raises on failure."""
+    completed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout,
+                               universal_newlines=True)
+    if completed.returncode != 0:
+        raise RuntimeError(f'{" ".join(command)} failed ({completed.returncode}): {completed.stderr.strip()}')
+    return completed.stdout
+
+
+class SystemReader:
+    """Reads the system stats. Every reading is independent: a failing one becomes None."""
+
+    def __init__(self, parameters: dict):
+        self.main_app_unit = parameters['main_app_unit']
+        self.fan_unit = parameters['fan_unit']
+        self.thermal_zone_path = parameters['thermal_zone_path']
+        self.tailscale_interval = parameters['tailscale_interval']
+        self._tailscale = None
+        self._tailscale_read_at = None
+        self._main_app_process = None
+        # the first cpu_percent() call always returns 0.0: prime it so the first status is already meaningful
+        psutil.cpu_percent(interval=None)
+
+    @staticmethod
+    def _read(getter):
+        try:
+            return getter()
+        except Exception:
+            return None
+
+    def read(self) -> dict:
+        read = self._read
+        return {
+            'uptime': read(lambda: round(time.time() - psutil.boot_time(), 1)),
+            'cpu_percent': read(lambda: psutil.cpu_percent(interval=None)),
+            'load_average': read(lambda: [round(value, 2) for value in psutil.getloadavg()]),
+            'ram': read(self._ram),
+            'disk': read(self._disk),
+            'temperature_c': read(self._temperature),
+            'ips': read(self._ips),
+            'tailscale': read(self._tailscale_status),
+            'main_app': read(self._main_app),
+            'fan': read(lambda: {'state': self._unit_properties(self.fan_unit, ['ActiveState'])['ActiveState']}),
+        }
+
+    @staticmethod
+    def _ram() -> dict:
+        memory = psutil.virtual_memory()
+        return {'used_mb': round((memory.total - memory.available) / 2 ** 20),
+                'total_mb': round(memory.total / 2 ** 20),
+                'percent': memory.percent}
+
+    @staticmethod
+    def _disk() -> dict:
+        usage = psutil.disk_usage('/')
+        return {'used_gb': round(usage.used / 2 ** 30, 1), 'total_gb': round(usage.total / 2 ** 30, 1),
+                'percent': usage.percent}
+
+    def _temperature(self) -> float:
+        with open(self.thermal_zone_path) as f:
+            return round(int(f.read().strip()) / 1000, 1)
+
+    @staticmethod
+    def _ips() -> dict:
+        ips = {}
+        for interface, addresses in psutil.net_if_addrs().items():
+            if interface == 'lo':
+                continue
+            for address in addresses:
+                if address.family == socket.AF_INET:
+                    ips[interface] = address.address
+        return ips
+
+    def _tailscale_status(self) -> dict:
+        # `tailscale status` is comparatively slow, so it is read every tailscale_interval seconds, not every status
+        now = time.monotonic()
+        if self._tailscale_read_at is None or now - self._tailscale_read_at >= self.tailscale_interval:
+            self._tailscale_read_at = now
+            try:
+                # exits non-zero when logged out, but still prints the JSON
+                completed = subprocess.run(['tailscale', 'status', '--json'], stdout=subprocess.PIPE,
+                                           stderr=subprocess.PIPE, timeout=5, universal_newlines=True)
+                data = json.loads(completed.stdout)
+                self._tailscale = {'state': data.get('BackendState'),
+                                   'ips': (data.get('Self') or {}).get('TailscaleIPs') or []}
+            except Exception:
+                self._tailscale = None
+        return self._tailscale
+
+    @staticmethod
+    def _unit_properties(unit: str, properties: list) -> dict:
+        output = _run(['systemctl', 'show', unit, '--property=' + ','.join(properties)])
+        values = {}
+        for line in output.splitlines():
+            key, _, value = line.partition('=')
+            values[key] = value
+        return values
+
+    def _main_app(self) -> dict:
+        values = self._unit_properties(self.main_app_unit, ['ActiveState', 'SubState', 'MainPID', 'NRestarts'])
+        pid = int(values.get('MainPID') or 0) or None
+        result = {'state': values.get('ActiveState'), 'sub_state': values.get('SubState'), 'pid': pid,
+                  'restarts': int(values['NRestarts']) if values.get('NRestarts', '').isdigit() else None,
+                  'cpu_percent': None, 'ram_mb': None}
+        if pid is not None:
+            try:
+                # keep the same Process object between calls, otherwise cpu_percent() has no previous sample
+                if self._main_app_process is None or self._main_app_process.pid != pid:
+                    self._main_app_process = psutil.Process(pid)
+                    self._main_app_process.cpu_percent(interval=None)
+                result['cpu_percent'] = self._main_app_process.cpu_percent(interval=None)
+                result['ram_mb'] = round(self._main_app_process.memory_info().rss / 2 ** 20)
+            except psutil.Error:
+                self._main_app_process = None
+        return result
+
+
+class Connection:
+    """One connected panel: a sender thread (system status + command results) and a receiver thread (commands)."""
+
+    def __init__(self, supervisor, connection, address, number: int):
+        self.supervisor = supervisor
+        self.connection = connection
+        self.address = address
+        self.number = number
+        self.results = queue.Queue()
+        self._closed = threading.Event()
+        self._seq = 0
+
+    def start(self) -> None:
+        threading.Thread(target=self.sender, name=f'supervisor_sender_{self.number}', daemon=True).start()
+        threading.Thread(target=self.receiver, name=f'supervisor_receiver_{self.number}', daemon=True).start()
+
+    @property
+    def is_closed(self) -> bool:
+        return self._closed.is_set()
+
+    def close(self) -> None:
+        if self._closed.is_set():
+            return
+        self._closed.set()
+        for action in (lambda: self.connection.shutdown(socket.SHUT_RDWR), self.connection.close):
+            try:
+                action()
+            except OSError:
+                pass
+        if self.supervisor.verbose >= 1:
+            print(f'Panel {self.address} disconnected.')
+
+    def post_result(self, command_id, command, ok: bool, error: str = None, data=None) -> None:
+        self.results.put({'id': command_id, 'command': command, 'ok': ok, 'error': error, 'data': data})
+
+    def sender(self) -> None:
+        next_status = time.monotonic()
+        try:
+            while not self._closed.is_set():
+                try:
+                    result = self.results.get(timeout=max(0.0, next_status - time.monotonic()))
+                    protocol.send_command(self.connection, panel.MSG_COMMAND_RESULT, result)
+                    continue
+                except queue.Empty:
+                    pass
+                self._seq += 1
+                status = {'seq': self._seq, 'time': time.time()}
+                status.update(self.supervisor.reader.read())
+                protocol.send_command(self.connection, panel.MSG_SYSTEM_STATUS, status)
+                next_status = max(next_status + self.supervisor.status_interval, time.monotonic())
+        except OSError as e:
+            if not self._closed.is_set() and self.supervisor.verbose >= 1:
+                print(f'Panel {self.address} send failed: {e}')
+        except Exception as e:
+            print_exception(exception=e, message='Supervisor sender error')
+        finally:
+            self.close()
+
+    def receiver(self) -> None:
+        try:
+            while not self._closed.is_set():
+                message = protocol.recv_command(self.connection)
+                if message is None:
+                    break
+                self.supervisor.handle_command(connection=self, name=message['name'], command_args=message['args'])
+        except OSError as e:
+            if not self._closed.is_set() and self.supervisor.verbose >= 1:
+                print(f'Panel {self.address} receive failed: {e}')
+        except Exception as e:
+            print_exception(exception=e, message='Supervisor receiver error')
+        finally:
+            self.close()
+
+
+class Supervisor:
+    def __init__(self, **kwargs):
+        parameters = config.import_args(yaml_path=str(CONFIG_PATH), **kwargs)
+        self.verbose = parameters['verbose']
+        self.host = parameters['host']
+        self.port = parameters['port']
+        self.status_interval = parameters['status_interval']
+        self.retry_interval = parameters['retry_interval']
+        self.main_app_unit = parameters['main_app_unit']
+        self.log_lines_default = parameters['log_lines_default']
+        self.log_lines_max = parameters['log_lines_max']
+        self.power_action_delay = parameters['power_action_delay']
+        self.reader = SystemReader(parameters)
+        self.connections = []
+        self._handlers = {
+            panel.SUP_CMD_RESTART_MAIN_APP: self._restart_main_app,
+            panel.SUP_CMD_GET_LOG: self._get_log,
+            panel.SUP_CMD_REBOOT: lambda command_args: self._power_action(['systemctl', 'reboot'], command_args),
+            panel.SUP_CMD_SHUTDOWN: lambda command_args: self._power_action(['systemctl', 'poweroff'], command_args),
+        }
+        missing = set(panel.SUPERVISOR_COMMANDS) - set(self._handlers)
+        assert not missing, f'supervisor commands without a handler: {sorted(missing)}'
+
+    # ------------------------------------------------------------------ server
+
+    def _listen(self):
+        while True:
+            try:
+                server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                server_socket.bind((self.host, self.port))
+                server_socket.listen()
+                if self.verbose >= 1:
+                    print(f'Supervisor listening on {self.host}:{self.port}')
+                return server_socket
+            except OSError as e:
+                # at boot the wired link address may not be up yet
+                if self.verbose >= 1:
+                    print(f'Supervisor could not bind {self.host}:{self.port} ({e}). '
+                          f'Retrying in {self.retry_interval}s...')
+                time.sleep(self.retry_interval)
+
+    def serve_forever(self) -> None:
+        server_socket = self._listen()
+        number = 0
+        while True:
+            connection, address = server_socket.accept()
+            _configure_socket(connection)
+            number += 1
+            if self.verbose >= 1:
+                print(f'Panel connected from {address}')
+            handler = Connection(supervisor=self, connection=connection, address=address, number=number)
+            self.connections = [c for c in self.connections if not c.is_closed] + [handler]
+            handler.start()
+
+    # ------------------------------------------------------------------ commands
+
+    def handle_command(self, connection: Connection, name, command_args) -> None:
+        command_args = command_args if isinstance(command_args, dict) else {}
+        command_id = command_args.get('id')
+        handler = self._handlers.get(name)
+        if handler is None:
+            if self.verbose >= 1:
+                print(f'Supervisor: unknown command "{name}" ignored.')
+            connection.post_result(command_id=command_id, command=name, ok=False, error='unknown command')
+            return
+        if self.verbose >= 1:
+            print(f'Supervisor command: {name}')
+        try:
+            data = handler(command_args)
+            connection.post_result(command_id=command_id, command=name, ok=True, data=data)
+        except Exception as e:
+            print_exception(exception=e, message=f'Supervisor command "{name}" failed')
+            connection.post_result(command_id=command_id, command=name, ok=False, error=f'{type(e).__name__}: {e}')
+
+    def _restart_main_app(self, command_args: dict):
+        # reset-failed clears systemd's start limit, so this also brings back a main app that crashed too often
+        _run(['systemctl', 'reset-failed', self.main_app_unit])
+        _run(['systemctl', 'restart', '--no-block', self.main_app_unit])
+        return None
+
+    def _get_log(self, command_args: dict) -> dict:
+        lines = command_args.get('lines', self.log_lines_default)
+        if not isinstance(lines, int) or isinstance(lines, bool) or lines < 1:
+            raise ValueError(f'"lines" must be a positive integer, got {lines!r}')
+        lines = min(lines, self.log_lines_max)
+        output = _run(['journalctl', '-u', self.main_app_unit, '-n', str(lines), '--no-pager', '-o', 'short'],
+                      timeout=10)
+        return {'lines': output.splitlines()}
+
+    def _power_action(self, command: list, command_args: dict):
+        if command_args.get('confirm') is not True:
+            raise PermissionError('needs "confirm": true')
+        # delayed, so the result still reaches the panel before the network goes down
+        timer = threading.Timer(self.power_action_delay, lambda: subprocess.Popen(command))
+        timer.daemon = True
+        timer.start()
+        return None
+
+
+if __name__ == '__main__':
+    Supervisor().serve_forever()

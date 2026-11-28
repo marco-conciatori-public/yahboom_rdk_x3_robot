@@ -1,0 +1,29 @@
+verbose: 1
+
+# Supervisor for the touch panel (supervisor/supervisor.py, robot_supervisor.service). Bound to the static IP of the
+# direct ethernet cable to the Jetson, so it is NOT exposed on wlan0 / hotspot / tailscale0: it can reboot the robot.
+host: '192.168.10.11'
+port: 65437 # robot_link.endpoints.SUPERVISOR_PORT
+
+# seconds between two system status messages; also the heartbeat the panel watches
+status_interval: 2.0 # robot_link.panel.SUPERVISOR_STATUS_INTERVAL
+
+# if the server cannot bind (the wired link is not up yet at boot), retry after this many seconds
+retry_interval: 5
+
+# systemd units it reports on / acts on
+main_app_unit: 'robot_control'
+fan_unit: 'robot_fan'
+
+# SoC temperature, in millidegrees
+thermal_zone_path: '/sys/class/thermal/thermal_zone0/temp'
+
+# `tailscale status` is slow-ish, so it is read at most this often (seconds)
+tailscale_interval: 15
+
+# get_log: lines returned when the panel does not ask for a number, and the most it can ask for
+log_lines_default: 50
+log_lines_max: 500
+
+# reboot / shutdown start this many seconds after the result is sent, so the panel still receives it
+power_action_delay: 1.0

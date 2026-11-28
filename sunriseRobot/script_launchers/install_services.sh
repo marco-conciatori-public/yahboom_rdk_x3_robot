@@ -20,7 +20,7 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 UNIT_DIR="$SCRIPT_DIR/../systemd"
-SERVICES="robot_control.service robot_fan.service"
+SERVICES="robot_control.service robot_fan.service robot_supervisor.service"
 
 # 1) disable the desktop autostart entries that launch the main app or the fan,
 #    otherwise a desktop login would start a second instance next to the service.
@@ -52,7 +52,7 @@ echo "============================================================"
 echo "Services installed and enabled, they start at the next boot."
 echo "To start them now instead (first close any main_thread.py"
 echo "already running, e.g. its gnome-terminal window):"
-echo "  systemctl start robot_fan robot_control"
+echo "  systemctl start robot_fan robot_control robot_supervisor"
 echo ""
 echo "  status:       systemctl status robot_control"
 echo "  live output:  journalctl -u robot_control -f"

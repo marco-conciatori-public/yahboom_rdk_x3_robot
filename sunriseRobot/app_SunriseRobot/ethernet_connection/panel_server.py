@@ -89,7 +89,7 @@ class PanelConnection:
             print(f'Panel {self.address} disconnected.')
 
     def post_result(self, command_id, command: str, ok: bool, error: str = None) -> None:
-        self.results.put({'id': command_id, 'command': command, 'ok': ok, 'error': error})
+        self.results.put({'id': command_id, 'command': command, 'ok': ok, 'error': error, 'data': None})
 
     def sender(self) -> None:
         next_status = time.monotonic()

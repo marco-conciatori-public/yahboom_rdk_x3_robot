@@ -1,7 +1,7 @@
 # Touch panel plan
 
 Onboard touchscreen to monitor the robot and switch things on/off without a PC, joystick or phone.
-Status: steps 1-3 done, screen bought (2026-11-28).
+Status: steps 1-3 done, step 4 implemented, screen bought (2026-11-28).
 
 ## Decisions
 
@@ -122,10 +122,20 @@ Each step is useful on its own, in this order.
 - Not in the status (comes with the supervisor, step 4): CPU, RAM, temperature, disk, IPs, Tailscale. The fan
   runs as its own service, so fan control is also for the supervisor.
 
-### 4. Supervisor (RDK X3, separate service)
+### 4. Supervisor (RDK X3, separate service) - implemented, not yet tested on the robot
 - Own systemd unit, own config file, very small, no robot imports beyond `robot_link`.
 - Reports: CPU, RAM, temperature, disk, IPs, whether the main app unit is active.
 - Actions: restart main app unit, restart ROS2, reboot, shutdown, return last N log lines.
+- Done as `supervisor/supervisor.py` + `configs/supervisor.yaml`, unit `robot_supervisor.service` (installed by
+  `install_services.sh`, no start limit: it is the way back in). Messages in `robot_link/panel.py`.
+- System status every 2 s: uptime, CPU, load, RAM, disk, SoC temperature, IPs per interface, Tailscale state,
+  `robot_control` state / PID / restart count / its CPU and RAM, `robot_fan` state.
+- Commands: `restart_main_app` (also `reset-failed`, so it revives a main app that hit the crash limit),
+  `get_log` (last N journal lines), `reboot` and `shutdown` (both need `"confirm": true`, run 1 s after the reply).
+- Dropped "restart ROS2": since step 1 the ROS2 processes are children of the main app; the panel endpoint
+  toggles them, and when the main app is down they are gone anyway.
+- Not done: fan control. The fan is on the same I2C chip (0x0d) as the internal lights the main app drives, and
+  `robot_fan` only switches it on at boot; to decide who owns it before adding an on/off.
 
 ### 5. Panel app (Jetson, `voice_robot_interaction` repo)
 - pygame, full screen, config file with RDK X3 address, ports, page layout options.

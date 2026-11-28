@@ -1,0 +1,25 @@
+# Supervisor for the touch panel (app_SunriseRobot/supervisor/supervisor.py): system stats and recovery actions
+# (restart the main app, its log, reboot, shutdown) on port 65437 of the wired link to the Jetson.
+# Kept separate from robot_control.service on purpose: it must keep answering when the main app is down.
+# Installed by sunriseRobot/script_launchers/install_services.sh.
+#
+#   status:       systemctl status robot_supervisor
+#   live output:  journalctl -u robot_supervisor -f
+
+[Unit]
+Description=Yahboom RDK X3 supervisor for the touch panel
+Wants=network-online.target
+After=network-online.target
+# no start limit: it is small and it is the way back in when everything else is broken, so keep retrying
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/python3 /root/GIT/yahboom_rdk_x3_robot/sunriseRobot/app_SunriseRobot/supervisor/supervisor.py
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
