@@ -76,7 +76,7 @@ Each step is useful on its own, in this order.
   no more gnome-terminal windows.
 - Read logs with `journalctl -u robot_control`; the supervisor reads them the same way.
 
-### 2. Thread health tracking (RDK X3, main app) - implemented, not yet tested on the robot
+### 2. Thread health tracking (RDK X3, main app) - done, running on the robot
 - Small registry: each thread loop records "last ran at" and "last exception". Exceptions caught at the
   top of each thread loop are recorded before being printed.
 - Thresholds per thread (a camera loop beats often, a button listener rarely), so yellow/red is meaningful.
