@@ -1,7 +1,7 @@
 # Touch panel plan
 
 Onboard touchscreen to monitor the robot and switch things on/off without a PC, joystick or phone.
-Status: steps 1-3 done, step 4 implemented, screen bought (2026-11-28).
+Status: steps 1-4 done, screen bought (2026-11-28).
 
 ## Decisions
 
@@ -122,7 +122,7 @@ Each step is useful on its own, in this order.
 - Not in the status (comes with the supervisor, step 4): CPU, RAM, temperature, disk, IPs, Tailscale. The fan
   runs as its own service, so fan control is also for the supervisor.
 
-### 4. Supervisor (RDK X3, separate service) - implemented, not yet tested on the robot
+### 4. Supervisor (RDK X3, separate service) - done, tested on the robot
 - Own systemd unit, own config file, very small, no robot imports beyond `robot_link`.
 - Reports: CPU, RAM, temperature, disk, IPs, whether the main app unit is active.
 - Actions: restart main app unit, restart ROS2, reboot, shutdown, return last N log lines.
