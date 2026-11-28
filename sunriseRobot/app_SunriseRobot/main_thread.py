@@ -25,6 +25,7 @@ from ros2.vr_audio_subscriber import VrAudioSubscriber
 from ros2.tts_to_app_publisher import TtsToAppPublisher
 from ethernet_connection.ethernet_server import EthernetServer
 from ethernet_connection.audio_bridge_server import AudioBridgeServer
+from ethernet_connection.panel_server import PanelServer
 
 
 def main_loop(**kwargs):
@@ -229,6 +230,7 @@ def main_loop(**kwargs):
             for callback in robot_head.sub_mode_start_callbacks[robot_head.robot_sub_mode]:
                 callback()
 
+    ethernet_server = None
     try:
         ethernet_server = EthernetServer(
             robot_head=robot_head,
@@ -248,6 +250,18 @@ def main_loop(**kwargs):
         audio_bridge_server.start()
     except Exception as e:
         utils.print_exception(exception=e, message='Audio bridge server error')
+
+    # touch panel endpoint (the panel runs on the Jetson): status out every 0.5 s, whitelisted commands in
+    try:
+        panel_server = PanelServer(
+            robot_head=robot_head,
+            robot_body=robot_body,
+            internal_light=internal_light,
+            ethernet_server=ethernet_server,
+        )
+        panel_server.start()
+    except Exception as e:
+        utils.print_exception(exception=e, message='Panel server error')
 
     # notify the robot is ready
     robot_body.set_beep(gc.SHORT_BEEP)

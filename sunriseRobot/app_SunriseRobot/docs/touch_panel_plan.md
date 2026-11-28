@@ -1,7 +1,7 @@
 # Touch panel plan
 
 Onboard touchscreen to monitor the robot and switch things on/off without a PC, joystick or phone.
-Status: steps 1-2 done, screen bought (2026-11-28).
+Status: steps 1-2 done, step 3 implemented, screen bought (2026-11-28).
 
 ## Decisions
 
@@ -104,11 +104,23 @@ Each step is useful on its own, in this order.
   it also shows whether the expansion board is talking), the ethernet server and audio bridge accept loops.
   Not covered: per-connection ethernet handler threads and the ROS2 node spinner threads.
 
-### 3. Panel endpoint (RDK X3, main app)
+### 3. Panel endpoint (RDK X3, main app) - implemented, not yet tested on the robot
 - New server in `ethernet_connection/`, config in `configs/panel_server.yaml` (host, port, status rate).
 - Status message built from RobotHead / RobotBody state plus the thread registry.
 - Command whitelist mapping names to RobotHead methods (`next_mode`, `toggle_lidar_listener`,
   `toggle_headlight`, ...).
+- Done as `ethernet_connection/panel_server.py`; message names, command names and the status layout in
+  `robot_link/panel.py` (ports 65436 / 65437 in `robot_link/endpoints.py`).
+- Every command gets a `command_result` (ok / error), with an optional `id` echoed back, so the panel can show
+  "lidar not available" instead of guessing.
+- STOP is run on the receiver thread at once; every other command goes to one worker thread, because hotspot
+  and ROS2 toggles block for seconds. STOP = wheels to zero (robot_head speeds and straight to the motors),
+  voice moves cancelled, back to the user-controlled mode (otherwise the vision agent restarts the wheels).
+  It is not latched: a joystick held at that moment keeps driving.
+- Dead panel detection with TCP keepalive + `TCP_USER_TIMEOUT` (about 10 s), so a Jetson losing power does not
+  leave a sender blocked for minutes.
+- Not in the status (comes with the supervisor, step 4): CPU, RAM, temperature, disk, IPs, Tailscale. The fan
+  runs as its own service, so fan control is also for the supervisor.
 
 ### 4. Supervisor (RDK X3, separate service)
 - Own systemd unit, own config file, very small, no robot imports beyond `robot_link`.

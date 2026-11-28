@@ -59,3 +59,9 @@ threads:
   audio_bridge_speaker:  # blocks in accept()
     warn_after: null
     error_after: null
+  panel_server:  # blocks in accept()
+    warn_after: null
+    error_after: null
+  panel_command_worker:  # beats every second while idle; silent while a panel command runs (hotspot/ROS2 take seconds)
+    warn_after: 15
+    error_after: 60
