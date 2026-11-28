@@ -1,14 +1,28 @@
 # Touch panel plan
 
 Onboard touchscreen to monitor the robot and switch things on/off without a PC, joystick or phone.
-Status: plan only, screen not bought yet.
+Status: steps 1-2 done, screen bought (2026-11-28).
 
 ## Decisions
 
-- **Screen**: 4.3" 800x480 HDMI + USB capacitive touch (the Raspberry Pi kind). Touch is plain USB HID, no driver.
-- **Runs on the Jetson Nano**, not the RDK X3. Reasons: standard NVIDIA/Linux HDMI driver (the RDK X3 may not
-  accept 800x480), and separate hardware, so the panel keeps working even when the whole RDK X3 hangs and can
-  report "RDK X3 unreachable". The Jetson is switched on whenever the panel is needed.
+- **Screen (bought)**: 5" 720x1280 IPS, HDMI, 5-point capacitive touch over USB, optical bonding, tempered glass
+  ([Amazon B0DLSP1W5S](https://www.amazon.it/dp/B0DLSP1W5S)). The specs match Waveshare's "5inch 720x1280 LCD"
+  ([wiki](https://www.waveshare.com/wiki/5inch_720x1280_LCD)); not yet confirmed it is that exact board. From the wiki:
+  - **native portrait** (720 wide, 1280 tall); landscape only by rotating in software;
+  - HDMI timing 720x1280 @ 60 Hz, pixel clock 74.25 MHz (the same clock as standard 720p);
+  - touch on a USB Type-C port, driver free (on Jetson/Ubuntu Waveshare lists single-point touch: enough, the
+    panel only needs taps); 5 V Type-C power, at least 400 mA, about 2 W;
+  - 350 cd/m2, 178 degree viewing angle; "software backlight adjustment" (how, on Linux, still unknown);
+  - display area 62.1 x 110.4 mm, glass 68.7 x 128.0 mm, about 11.6 px per mm; no case or mounting holes
+    listed (a 3D drawing is on the wiki).
+- **Runs on the Jetson Nano**, not the RDK X3. Reasons: standard NVIDIA/Linux HDMI driver (the RDK X3 HDMI
+  output supports few modes, a portrait 720x1280 one is unlikely), and separate hardware, so the panel keeps
+  working even when the whole RDK X3 hangs and can report "RDK X3 unreachable". The Jetson is switched on
+  whenever the panel is needed.
+- **Rotation inside the panel app**, not in X/xrandr: the app draws on a logical surface, rotates it by a config
+  value (`rotation: 0/90/180/270`) before showing it, and maps touch coordinates back the same way. Works the
+  same with or without an X server (KMS/DRM has no rotation), and needs no xorg touch calibration matrix.
+  The screen can then be mounted either way; the orientation is a config choice, not a code change.
 - **Separate process**, own systemd service with `Restart=always`. Never a thread inside another program.
 - **pygame**, drawing full screen. Goal: no desktop needed (see *Display without a desktop*).
 - **No driving** of wheels or arm from the panel. Only status, settings, toggles and a STOP button.
@@ -64,7 +78,9 @@ everything cleanly (RDK X3 through the supervisor, then the Jetson itself).
 
 **STOP**: always visible on every page. Sends a stop to the main app.
 
-Touch targets about 10 mm minimum, so roughly 6-8 buttons per page, with tabs.
+Touch targets about 10 mm minimum (about 116 px on this screen). In portrait the 62 mm width fits about 3
+columns, so roughly 6-8 buttons per page plus tabs. Layout sizes in mm (converted with the px per mm value in
+the config), not in pixels, so text is not tiny on a 294 ppi panel.
 
 ## Parts to build
 
@@ -104,10 +120,14 @@ Each step is useful on its own, in this order.
 - Reconnects forever on its own; every widget shows "unknown" rather than stale values when a link is down.
 - Own systemd unit, started at boot.
 
-### 6. Hardware
-- Buy the screen, test HDMI and touch on the Jetson first.
-- Power: check that the Jetson's USB can supply the screen (depends on how the Jetson is powered), otherwise
-  feed it from the robot's 5 V rail.
+### 6. Hardware (screen bought) - do this as soon as it arrives, before step 5
+- Plug into the Jetson: does it show the 720x1280 mode from the screen's EDID (`xrandr` under the desktop)?
+- Touch: does it appear as an input device (`/dev/input/event*`, `evtest`) with absolute coordinates?
+- Power: the Jetson's USB port must give at least 400 mA (Waveshare warns of flicker or failed start otherwise);
+  if not, feed the power Type-C from the robot's 5 V rail.
+- Backlight: find out how the "software backlight adjustment" works on Linux, and whether the backlight turns
+  off when the HDMI signal is blanked. Decides whether the panel can have a "screen off when idle" feature.
+- Mounting: no case included; design a holder from the 3D drawing on the wiki.
 
 ## Open questions / checks
 
