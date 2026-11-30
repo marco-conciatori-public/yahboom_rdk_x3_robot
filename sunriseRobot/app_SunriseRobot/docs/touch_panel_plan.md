@@ -79,8 +79,8 @@ everything cleanly (RDK X3 through the supervisor, then the Jetson itself).
 
 **STOP**: always visible on every page. Sends a stop to the main app.
 
-Touch targets about 10 mm minimum (about 116 px on this screen). In portrait the 62 mm width fits about 3
-columns, so roughly 6-8 buttons per page plus tabs. Layout sizes in mm (converted with the px per mm value in
+Touch targets about 10 mm minimum (about 116 px on this screen). Mounted in landscape (decided 2026-11-30):
+the 110 x 62 mm area holds a narrow tab column, the page and a narrow STOP column. Layout sizes in mm (converted with the px per mm value in
 the config), not in pixels, so text is not tiny on a 294 ppi panel.
 
 ## Parts to build
@@ -144,11 +144,13 @@ Each step is useful on its own, in this order.
 - Done as `panel/panel_app.py` (pages, main loop), `panel/links.py` (the two reconnecting links, states ok /
   stale / down), `panel/ui.py` (mm sizes, rotation, buttons), `configs/panel_app.yaml`, `tests/test_panel.py`.
   pygame 2.6.1 + psutil installed in the Jetson `.venv` (Python 3.9).
-- Pages: Status (robot, RDK X3, Jetson), Controls (3 x 6 grid), Threads (worst first), System (restart app,
-  reboot, shut down all, journal). STOP always at the bottom (on the right in landscape). Restart / reboot /
-  shutdown need a second tap within 4 s. Every command shows its result in a line above STOP.
-- Portrait is the intended mounting; landscape (`rotation: 90/270`) works but is tighter (the Jetson row of the
-  Status page does not fit).
+- Pages: Status (robot, RDK X3, Jetson), Controls (target / model / speed steppers + toggles), Threads (worst
+  first), System (restart app, reboot, shut down all, journal). Restart / reboot / shutdown need a second tap
+  within 4 s. Every command shows its result in a line under the page.
+- Landscape is the mounting (decided 2026-11-30) and the default, `rotation: 90` (270 if the screen ends up the
+  other way round). Layout: link pills, battery and the tabs in a narrow left column, STOP as a narrow full
+  height column on the right (14 mm), the page in between. Portrait (`rotation: 0`) still works: tabs on top,
+  STOP across the bottom. A test checks that no landscape page cuts a text with ordinary values.
 - PC development: on Windows the `windows:` section of the config applies (window, scaled, Esc quits, RDK X3 at
   127.0.0.1 through `ssh -N -L 65436:192.168.10.11:65436 -L 65437:192.168.10.11:65437 root@192.168.1.10`).
 - Tested 2026-11-28 headless (SDL dummy driver) against the real robot, from the PC through the tunnel and on the
@@ -165,7 +167,12 @@ Each step is useful on its own, in this order.
   if not, feed the power Type-C from the robot's 5 V rail.
 - Backlight: find out how the "software backlight adjustment" works on Linux, and whether the backlight turns
   off when the HDMI signal is blanked. Decides whether the panel can have a "screen off when idle" feature.
-- Mounting: no case included; design a holder from the 3D drawing on the wiki.
+- Mounting: no case included; design a holder from the 3D drawing on the wiki. Landscape, and detachable with a
+  longer cable (plan 2026-11-30), so the holder needs a quick release and the cables a connector or slack.
+- Longer cable: three cables go to the screen (HDMI, USB touch, power if the Jetson's USB is not enough). Keep
+  them short enough to stay reliable: passive HDMI and USB 2.0 are fine for a couple of metres; a long thin USB
+  cable that also powers the screen drops voltage, which is the flicker Waveshare warns about, so test the
+  screen on the final cable, not on a short one.
 
 ## Open questions / checks
 
