@@ -47,6 +47,10 @@ done
 systemctl daemon-reload
 systemctl enable $SERVICES
 
+# 3) the hotspot is now run by NetworkManager (app_SunriseRobot/hotspot.py), which
+#    brings its own DHCP server: the old isc-dhcp-server only fails at every boot.
+systemctl disable --now isc-dhcp-server 2>/dev/null || true
+
 echo ""
 echo "============================================================"
 echo "Services installed and enabled, they start at the next boot."

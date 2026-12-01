@@ -2,11 +2,13 @@ import os
 import time
 import warnings
 import threading
+import subprocess
 from pathlib import Path
 from collections import deque
 
 import args
 import utils
+import hotspot
 import global_constants as gc
 from ros2 import ros2_processes
 
@@ -70,8 +72,14 @@ class RobotHead:
 
         # long processes status
         self.ros2_vr_connection_status = 'inactive'
-        self.hotspot_status = 'inactive'
-        self.hotspot_ip = parameters['hotspot_ip']
+        # read from NetworkManager, not assumed: the hotspot survives an app restart
+        self.hotspot_status = 'active' if hotspot.is_active() else 'inactive'
+        self.hotspot_settings = {
+            'ssid': parameters['hotspot_ssid'],
+            'password': str(parameters['hotspot_password']),
+            'ip': parameters['hotspot_ip'],
+            'channel': parameters['hotspot_channel'],
+        }
         self.lidar_listener_status = 'inactive'
 
         # motion parameters
@@ -344,17 +352,11 @@ class RobotHead:
             return
         self.hotspot_status = 'processing'
         utils.start_generic_process(robot_head=self, name='Starting hotspot')
-        os.system('sleep 2')
-        os.system('systemctl stop wpa_supplicant')
-        os.system('ip addr flush dev wlan0')
-        os.system('sleep 0.5')
-        os.system('ifconfig wlan0 down')
-        os.system('sleep 1')
-        os.system('ifconfig wlan0 up')
-        os.system(f'hostapd -B {gc.MAIN_FOLDER_PATH}hotspot/etc/hostapd.conf')
-        os.system(f'ifconfig wlan0 {self.hotspot_ip} netmask 255.255.255.0')
-        os.system('systemctl start isc-dhcp-server')
-        self.hotspot_status = 'active'
+        try:
+            hotspot.activate(**self.hotspot_settings)
+        except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+            warnings.warn(f'Hotspot not started: {e}')
+        self.hotspot_status = 'active' if hotspot.is_active() else 'inactive'
         utils.finish_generic_process(robot_head=self)
 
     def deactivate_hotspot(self) -> None:
@@ -364,15 +366,12 @@ class RobotHead:
             return
         self.hotspot_status = 'processing'
         utils.start_generic_process(robot_head=self, name='Stopping hotspot')
-        utils.kill_process_(process_name='hostapd', verbose=self.verbose)
-        os.system('systemctl stop isc-dhcp-server')
-        os.system('ip addr flush dev wlan0')
-        os.system('sleep 0.5')
-        os.system('ifconfig wlan0 down')
-        os.system('sleep 1')
-        os.system('ifconfig wlan0 up')
-        os.system('systemctl start wpa_supplicant')
-        self.hotspot_status = 'inactive'
+        # NetworkManager reconnects wlan0 to a known Wi-Fi network on its own
+        try:
+            hotspot.deactivate()
+        except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+            warnings.warn(f'Hotspot not stopped: {e}')
+        self.hotspot_status = 'active' if hotspot.is_active() else 'inactive'
         utils.finish_generic_process(robot_head=self)
 
     def toggle_hotspot(self) -> None:

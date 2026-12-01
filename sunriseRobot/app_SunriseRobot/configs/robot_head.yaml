@@ -1,5 +1,10 @@
 verbose: 0
-hotspot_ip: 192.168.8.88
+
+# Wi-Fi hotspot, run by NetworkManager (see hotspot.py). Applied at the next activation, nothing to install.
+hotspot_ssid: RDK-X3-Robot
+hotspot_password: '12345678'  # WPA2, at least 8 characters
+hotspot_ip: 192.168.8.88  # the robot's address on the hotspot; clients get one in the same /24
+hotspot_channel: 6  # 2.4 GHz channel (1-13)
 #speed_coefficient represent both the maximum wheel speed and the arm sensibility
 # 1) maximum wheel speed [0.1, 1]
 #   all controller inputs are scaled according to this value

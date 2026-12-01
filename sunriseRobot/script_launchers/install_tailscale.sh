@@ -38,8 +38,8 @@ systemctl enable --now tailscaled
 #  --hostname:      stable name so MagicDNS gives us e.g. robot.<tail>.ts.net
 #  --ssh:           enable Tailscale SSH (auth via tailnet, no extra keys).
 #                   Remove this flag if you prefer plain sshd only.
-#  --accept-dns=false: keep the robot's existing DNS (it hosts its own
-#                   hotspot DHCP/DNS, see hotspot/etc/dhcp/dhcpd.conf,
+#  --accept-dns=false: keep the robot's existing DNS (NetworkManager runs
+#                   the hotspot's DHCP/DNS, see app_SunriseRobot/hotspot.py,
 #                   we don't want Tailscale overriding that).
 tailscale up \
   --hostname=robot \
