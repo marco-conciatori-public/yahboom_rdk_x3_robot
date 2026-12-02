@@ -2,7 +2,7 @@
 
 Split the controllers into device drivers, mode-agnostic actions and per-controller bindings, so that each
 controller can expose what its hardware actually has instead of pretending to be a PS2 gamepad.
-Status: plan only, nothing implemented (2026-12-02).
+Status: plan only, open questions decided, nothing implemented (2026-12-02).
 
 ## Why: what is wrong today
 
@@ -14,7 +14,8 @@ only translate their hardware into PS2 input names, so they end up as passthroug
 - **`from_vr` leaks the caller into the shared layer.** `button_south`, `button_west`, `button_l1`, `button_r1`
   take a `from_vr` flag to change behaviour (PTT audio source, skip hotspot / ROS2 / lidar toggles).
 - **The Quest cannot reach several functions**, by accident of the PS2 layout, not by choice:
-  - arm FK servos 3 and 4 (`servo_id` 2 and 3) are only on the arrows, and the Quest has no arrows;
+  - arm FK servos 3 and 4 (`servo_id` 2 and 3) are only on the arrows, and the Quest has no arrows (decided:
+    FK is dropped from the Quest entirely, see *Decisions*);
   - in autonomous vision mode, next/previous target and next/previous vision model are only on the arrows;
   - the light effect is only on North (Y), which the VR app reserves;
   - meanwhile right stick Y is unused in FK, and in autonomous mode both sticks are unused.
@@ -22,8 +23,9 @@ only translate their hardware into PS2 input names, so they end up as passthroug
   and edge detection live inside the action methods. The long-press state lives on `RobotHead`
   (`button_press_timestamp`, `one_time_check`) keyed by button name only, so a PS2 "east" and a VR "east" share
   one timer, and `controller_loop.py` polls it (with `arm.memorizable_button_list`) to give the LED/beep feedback.
-- **Arm memory is not shared.** `main_thread.py` builds one `ControllerFunctions` per controller thread, so each
-  controller has its own `memorized_arm_position`: a position stored on the PS2 pad cannot be recalled from VR.
+- **Arm memory is per controller by accident.** `main_thread.py` builds one `ControllerFunctions` per controller
+  thread, so each controller has its own `memorized_arm_position`. This turns out to be the right behaviour (each
+  controller can have a different number of memory buttons, see *Decisions*), but nothing in the code says so.
   Cooldowns are per instance too, so the two controllers can toggle the same thing back to back.
 
 ## Design: three layers
@@ -62,10 +64,15 @@ Mode-agnostic verbs, no knowledge of buttons or modes. Existing: `set_movement`,
 `internal_light.next_light_effect`.
 
 New, small:
-- **Arm memory** as an object of its own (on `Arm`, which already owns `memorizable_button_list`):
-  `store(slot)`, `recall(slot)`, slots named by id (`'slot_1'`...), not by button. One instance shared by all
-  controllers. Seeded with folded / forward / vertical as today.
+- **Arm memory** as a small class of its own (`ArmMemory`): `store(slot)`, `recall(slot)`, slots named by id
+  (`'slot_1'`...), not by button. **One instance per controller**, created with that controller's bindings, and
+  each layout decides how many slots it binds. Seeded with folded / forward / vertical as today.
+  `arm.memorizable_button_list` goes away.
 - **Gripper**: `gripper(speed)` wrapping `update_speed_fk(servo_id=5, ...)`, so bindings read as intent.
+- **Sub-mode cycling with a per-controller allowed set**: `next_sub_mode(allowed=None)`. With `allowed`, it walks
+  the full sub-mode list from the current one and stops at the first allowed entry, so it also works when the
+  current sub-mode is not allowed for the caller (the PS2 pad put the robot in FK, then the Quest presses
+  select: it goes to the next allowed one, IK). Without `allowed`, behaviour is as today.
 
 No separate `Actions` facade class unless the bindings get unreadable without it: bindings can reference the
 `RobotHead` / `Arm` methods directly.
@@ -78,7 +85,9 @@ drives the wheels in wheels mode" is a fact about a layout.
 - **Lookup order**: `(mode, sub_mode)` → `(mode, ANY)` → `(ANY, ANY)`. Global bindings (select, speed, PTT) go in
   `(ANY, ANY)` once instead of being repeated per mode.
 - **One shared `GAMEPAD_LAYOUT`** reproducing today's PS2 behaviour, plus **per-controller overrides** of the
-  same shape merged on top; an override value of `None` unbinds an input. A future device with nothing in common
+  same shape merged on top; an override value of `None` unbinds an input. A layout also declares its
+  **allowed sub-modes** (the Quest excludes FK); its select binding passes them to `next_sub_mode`, and in a
+  sub-mode it does not allow only the global `(ANY, ANY)` bindings are active. A future device with nothing in common
   (keyboard, the GPIO buttons) gets a full layout of its own.
 - **Python dicts referencing functions, not YAML**: with two controllers, a typo should fail at import, not at
   the first button press. Making the layout editable from config can come later if remapping without code is
@@ -149,14 +158,16 @@ Each step is standalone, committed on its own, and leaves the robot working.
    behaviour exactly (the step 0 tests must pass unchanged, after switching them to the new entry point).
    Long-press state moves from `RobotHead` into the adapters; `ControllerLoop` polls the adapters for feedback.
    `controller_interface.py` is deleted.
-3. **Shared state fixes**: one arm memory shared by both controllers, cooldown keyed by action. (Behaviour
-   change, small; update the tests.)
-4. **Fill the Quest gaps** with `QUEST_OVERRIDES` (see open questions for the exact mapping), then update
-   `docs/vr_controller_map_en.pptx` / `_it.pptx` (and the PS2 maps if anything moved).
+3. **Cooldown keyed by action**, shared across controllers. (Behaviour change, small; update the tests.) Arm
+   memory stays per controller, now explicitly (`ArmMemory` per layout).
+4. **Quest layout** with `QUEST_OVERRIDES` (mapping in *Decisions*): drop FK from its allowed sub-modes, add
+   target / vision model cycling. Then update `docs/vr_controller_map_en.pptx` / `_it.pptx` (and the PS2 maps
+   if anything moved).
 
 Verification on the robot after steps 1, 2 and 4: with both PS2 and Quest, go through wheels / FK / IK /
 autonomous vision and press every bound input; check PTT from both sources, long press feedback (LED + beep)
-on select and on each memory slot, and that VR still cannot toggle ROS2 / hotspot / lidar.
+on select and on each memory slot, and that VR still cannot toggle ROS2 / hotspot / lidar. After step 4 also:
+select on the Quest never enters FK, and the Quest does nothing but global inputs while the PS2 has it in FK.
 
 ## Configuration
 
@@ -167,16 +178,19 @@ Per the "every parameter in a config file" rule, the tunables stay in YAML with 
   from both, or duplicate it; decide in step 2), `flick_threshold` (new), `verbose`.
 - `meta_quest_3_controller.yaml`: unchanged (`axis_deadzone`, `trigger_threshold`, topic).
 
-## Open questions
+## Decisions
 
-- **Shared arm memory**: is the per-controller memory today intended? Plan assumes not (step 3).
-- **Quest mapping for the missing functions** (step 4). Proposal:
-  - FK: right stick Y → servo 3 (`servo_id` 2, unused today); servo 4 (`servo_id` 3) needs another input:
-    either a modifier (hold a grip: right stick X switches from gripper rotation to servo 4), or right stick
-    click (today `button_start` = arm rigid, which could move to a long press of left stick click).
-  - Autonomous vision: right stick X flick → next/previous target, right stick Y flick → next/previous model
-    (sticks are unused in that mode).
-  - Light effect: no free button on the Quest; leave it PS2-only, or put it on a flick in wheels mode.
-- **Out of scope for now**: the GPIO buttons (`gpio/button_2_pin.py`, their own long-press logic) and the touch
-  panel commands could later become one more device with its own layout and reuse the adapters; not part of
-  this refactor.
+- **Arm memory stays per controller** (2026-12-02): each controller can have a different number of memory
+  buttons, so a shared set of slots does not fit. Made explicit with one `ArmMemory` per layout.
+- **No FK sub-mode on the Quest** (2026-12-02): too few inputs to drive six servos one by one. Select on the
+  Quest cycles wheels → IK only. If the PS2 pad puts the robot in FK, the Quest has only its global bindings
+  (select, speed, PTT) until the sub-mode changes. Today the Quest drives servos 1, 2, 5 and the gripper in FK:
+  that goes away.
+- **Quest in autonomous vision** (2026-12-02): right stick X flick → next/previous target, right stick Y flick →
+  next/previous vision model (sticks are unused in that mode).
+- **Light effect stays PS2-only** (2026-12-02): no free button on the Quest.
+
+## Out of scope
+
+The GPIO buttons (`gpio/button_2_pin.py`, their own long-press logic) and the touch panel commands could later
+become one more device with its own layout and reuse the adapters; not part of this refactor.
