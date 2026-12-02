@@ -4,7 +4,35 @@
 import args
 import utils
 import global_constants as gc
+from controllers import inputs
 from ros2.vr_controller_listener import ThreadedVrControllerListener
+
+# Layout of the sensor_msgs/Joy message the VR and mobile apps publish:
+#   axes: 0/1 left stick, 2 left index trigger, 3 left grip, 4/5 right stick, 6 right index trigger, 7 right grip
+#   buttons: 0 A, 1 B, 2 X, 3 Y, 4 left stick click, 5 right stick click, 6 menu
+# Y (3) and menu (6) are used by the VR app itself, so they are not reported.
+# The dicts keep the order in which the inputs of one message are reported: buttons, triggers, sticks.
+BUTTONS = {
+    0: inputs.BUTTON_SOUTH,  # A
+    1: inputs.BUTTON_EAST,  # B
+    2: inputs.BUTTON_WEST,  # X
+    4: inputs.BUTTON_SELECT,  # left stick click
+    5: inputs.BUTTON_START,  # right stick click
+}
+# Quest triggers are analog: above trigger_threshold they act as the L1 / R1 / L2 / R2 buttons
+TRIGGERS_AS_BUTTONS = {
+    3: inputs.BUTTON_L2,  # left grip
+    7: inputs.BUTTON_R2,  # right grip
+    2: inputs.BUTTON_L1,  # left index trigger
+    6: inputs.BUTTON_R1,  # right index trigger
+}
+# already thresholded on the VR side, passed through as they are
+STICKS = {
+    0: inputs.STICK_LEFT_X,
+    1: inputs.STICK_LEFT_Y,
+    4: inputs.STICK_RIGHT_X,
+    5: inputs.STICK_RIGHT_Y,
+}
 
 
 class MetaQuest3Controller(object):
@@ -31,10 +59,10 @@ class MetaQuest3Controller(object):
         self.axis_deadzone = float(parameters['axis_deadzone'])
         self.trigger_threshold = float(parameters['trigger_threshold'])
 
-        # State tracking to only send commands on state CHANGE (simulating events)
-        self._prev_axes = [0.0] * 8
-        self._prev_buttons = [0] * 6
-        self._prev_triggers_as_buttons = [False] * 4  # L2 (grip), r2 (grip), L1 (index), R1 (index)
+        # State tracking to only send commands on state CHANGE (simulating events), by message index
+        self._prev_buttons = {index: False for index in BUTTONS}
+        self._prev_triggers_as_buttons = {index: False for index in TRIGGERS_AS_BUTTONS}
+        self._prev_sticks = {index: 0.0 for index in STICKS}
 
     def __del__(self):
         self._is_connected = False
@@ -61,75 +89,22 @@ class MetaQuest3Controller(object):
             return gc.STATE_OK
 
         try:
-            # --- PROCESS BUTTONS ---
-            # Buttons 3 (Y) and 6 (Menu) are used by the VR app
-            # A (South)
-            if buttons[0] != self._prev_buttons[0]:
-                self.controller_functions.button_south(bool(buttons[0]), from_vr=True)
-                self._prev_buttons[0] = buttons[0]
-            # B (East)
-            if buttons[1] != self._prev_buttons[1]:
-                self.controller_functions.button_east(bool(buttons[1]))
-                self._prev_buttons[1] = buttons[1]
-            # X (West)
-            if buttons[2] != self._prev_buttons[2]:
-                self.controller_functions.button_west(bool(buttons[2]), from_vr=True)
-                self._prev_buttons[2] = buttons[2]
-            # Y (North)
-            # if buttons[3] != self._prev_buttons[3]:
-            #     self.controller_functions.button_north(bool(buttons[3]))
-            #     self._prev_buttons[3] = buttons[3]
-            # Left Stick Click
-            if buttons[4] != self._prev_buttons[4]:
-                self.controller_functions.button_select(bool(buttons[4]))
-                self._prev_buttons[4] = buttons[4]
-            # Right Stick Click
-            if buttons[5] != self._prev_buttons[5]:
-                self.controller_functions.button_start(bool(buttons[5]))
-                self._prev_buttons[5] = buttons[5]
-            # Menu Button
-            # if buttons[6] != self._prev_buttons[6]:
-            #     pass
+            for index, input_name in BUTTONS.items():
+                pressed = bool(buttons[index])
+                if pressed != self._prev_buttons[index]:
+                    self.controller_functions.dispatch(input_name, pressed)
+                    self._prev_buttons[index] = pressed
 
-            # --- PROCESS TRIGGERS AS BUTTONS ---
-            # Quest triggers are analog. With threshold > 0.5 they act as L1/R1/L2/R2
-            l2_pressed = axes[3] > self.trigger_threshold  # Left Grip
-            if l2_pressed != self._prev_triggers_as_buttons[0]:
-                self.controller_functions.button_l2(l2_pressed)
-                self._prev_triggers_as_buttons[0] = l2_pressed
+            for index, input_name in TRIGGERS_AS_BUTTONS.items():
+                pressed = axes[index] > self.trigger_threshold
+                if pressed != self._prev_triggers_as_buttons[index]:
+                    self.controller_functions.dispatch(input_name, pressed)
+                    self._prev_triggers_as_buttons[index] = pressed
 
-            r2_pressed = axes[7] > self.trigger_threshold  # Right Grip
-            if r2_pressed != self._prev_triggers_as_buttons[1]:
-                self.controller_functions.button_r2(r2_pressed)
-                self._prev_triggers_as_buttons[1] = r2_pressed
-
-            l1_pressed = axes[2] > self.trigger_threshold  # Left Index
-            if l1_pressed != self._prev_triggers_as_buttons[2]:
-                self.controller_functions.button_l1(l1_pressed, from_vr=True)
-                self._prev_triggers_as_buttons[2] = l1_pressed
-
-            r1_pressed = axes[6] > self.trigger_threshold  # Right Index
-            if r1_pressed != self._prev_triggers_as_buttons[3]:
-                self.controller_functions.button_r1(r1_pressed, from_vr=True)
-                self._prev_triggers_as_buttons[3] = r1_pressed
-
-            # --- PROCESS AXES ---
-            # they are already thresholded on the VR side
-            if self._check_axis_change(axes[0], self._prev_axes[0]):
-                self.controller_functions.axis_left_x(axes[0])
-                self._prev_axes[0] = axes[0]
-
-            if self._check_axis_change(axes[1], self._prev_axes[1]):
-                self.controller_functions.axis_left_y(axes[1])
-                self._prev_axes[1] = axes[1]
-
-            if self._check_axis_change(axes[4], self._prev_axes[4]):
-                self.controller_functions.axis_right_x(axes[4])
-                self._prev_axes[4] = axes[4]
-
-            if self._check_axis_change(axes[5], self._prev_axes[5]):
-                self.controller_functions.axis_right_y(axes[5])
-                self._prev_axes[5] = axes[5]
+            for index, input_name in STICKS.items():
+                if self._check_axis_change(axes[index], self._prev_sticks[index]):
+                    self.controller_functions.dispatch(input_name, axes[index])
+                    self._prev_sticks[index] = axes[index]
 
             return gc.STATE_OK
 

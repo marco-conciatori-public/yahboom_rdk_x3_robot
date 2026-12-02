@@ -305,6 +305,7 @@ def task_vr_controller(**kwargs):
             robot_head=kwargs['robot_head'],
             robot_body=kwargs['robot_body'],
             arm=kwargs['arm'],
+            from_vr=True,
             verbose=kwargs['verbose'],
         )
         meta_quest_3_controller = None

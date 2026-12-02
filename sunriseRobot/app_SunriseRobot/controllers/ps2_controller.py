@@ -5,6 +5,37 @@ import struct
 
 import utils
 import global_constants as gc
+from controllers import inputs
+
+# Raw joystick events (/dev/input/jsN) are identified by type << 8 | number: type 0x01 = button, 0x02 = axis.
+BUTTON_EVENTS = {
+    0x0100: inputs.BUTTON_SOUTH,  # A
+    0x0101: inputs.BUTTON_EAST,  # B
+    0x0103: inputs.BUTTON_WEST,  # X
+    0x0104: inputs.BUTTON_NORTH,  # Y
+    0x0106: inputs.BUTTON_L1,
+    0x0107: inputs.BUTTON_R1,
+    0x0108: inputs.BUTTON_L2,
+    0x0109: inputs.BUTTON_R2,
+    0x010A: inputs.BUTTON_SELECT,
+    0x010B: inputs.BUTTON_START,
+    0x010D: inputs.BUTTON_STICK_LEFT,
+    0x010E: inputs.BUTTON_STICK_RIGHT,
+}
+AXIS_EVENTS = {
+    0x0200: inputs.STICK_LEFT_X,
+    0x0201: inputs.STICK_LEFT_Y,
+    0x0202: inputs.STICK_RIGHT_X,
+    0x0203: inputs.STICK_RIGHT_Y,
+    0x0206: inputs.DPAD_X,
+    0x0207: inputs.DPAD_Y,
+}
+# L2 and R2 send an axis event (sometimes more than one) besides the button event: a bug of the controller.
+# They are dropped on purpose; they must not count as unknown events.
+IGNORED_EVENTS = {
+    0x0204,  # R2 axis
+    0x0205,  # L2 axis
+}
 
 
 class PS2Controller(object):
@@ -39,33 +70,6 @@ class PS2Controller(object):
             if self.verbose >= 1:
                 print(f'Failed to open controller {self.controller_id}')
 
-        # Defining Functional List
-        self._function_names = {
-            # BUTTON FUNCTIONS
-            0x0100: 'BUTTON_A',
-            0x0101: 'BUTTON_B',
-            0x0103: 'BUTTON_X',
-            0x0104: 'BUTTON_Y',
-            0x0106: 'BUTTON_L1',
-            0x0107: 'BUTTON_R1',
-            0x0108: 'BUTTON_L2',
-            0x0109: 'BUTTON_R2',
-            0x010A: 'BUTTON_SELECT',
-            0x010B: 'BUTTON_START',
-            0x010D: 'BUTTON_ROCKER_LEFT',
-            0x010E: 'BUTTON_ROCKER_RIGHT',
-
-            # AXIS FUNCTIONS
-            0x0200: 'AXIS_ROCKER_LEFT_X',
-            0x0201: 'AXIS_ROCKER_LEFT_Y',
-            0x0202: 'AXIS_ROCKER_RIGHT_X',
-            0x0203: 'AXIS_ROCKER_RIGHT_Y',
-            0x0204: 'AXIS_R2',
-            0x0205: 'AXIS_L2',
-            0x0206: 'AXIS_ARROWS_X',
-            0x0207: 'AXIS_ARROWS_Y',
-        }
-
     def __del__(self):
         if self._is_connected:
             self._controller.close()
@@ -74,81 +78,13 @@ class PS2Controller(object):
         if self.verbose >= 1:
             print(f'Controller {self.controller_id} closed successfully')
 
-    def standardize_signal(self, name: str, value):
+    def _report(self, input_name: str, value) -> None:
         if self.verbose >= 3:
-            if 'AXIS' in name:
-                print(f'{name}: {value:.2f}')
+            if isinstance(value, float):
+                print(f'{input_name}: {value:.2f}')
             else:
-                print(f'{name}: {value}')
-
-        if name == 'AXIS_ROCKER_LEFT_X':
-            value = -value / self.MAX_INPUT_VALUE
-            self.controller_functions.axis_left_x(value)
-
-        elif name == 'AXIS_ROCKER_LEFT_Y':
-            value = -value / self.MAX_INPUT_VALUE
-            self.controller_functions.axis_left_y(value)
-
-        elif name == 'AXIS_ROCKER_RIGHT_X':
-            value = -value / self.MAX_INPUT_VALUE
-            self.controller_functions.axis_right_x(value)
-
-        elif name == 'AXIS_ROCKER_RIGHT_Y':
-            value = -value / self.MAX_INPUT_VALUE
-            self.controller_functions.axis_right_y(value)
-
-        elif name == 'AXIS_ARROWS_X':
-            value = -value / self.MAX_INPUT_VALUE
-            self.controller_functions.axis_arrows_x(value)
-
-        elif name == 'AXIS_ARROWS_Y':
-            value = -value / self.MAX_INPUT_VALUE
-            self.controller_functions.axis_arrows_y(value)
-
-        elif name == 'BUTTON_A':
-            self.controller_functions.button_south(value)
-
-        elif name == 'BUTTON_B':
-            self.controller_functions.button_east(value)
-
-        elif name == 'BUTTON_X':
-            self.controller_functions.button_west(value)
-
-        elif name == 'BUTTON_Y':
-            self.controller_functions.button_north(value)
-
-        elif name == 'BUTTON_L1':
-            self.controller_functions.button_l1(value)
-
-        elif name == 'BUTTON_R1':
-            self.controller_functions.button_r1(value)
-
-        elif name == 'BUTTON_L2':
-            self.controller_functions.button_l2(value)
-
-        elif name == 'BUTTON_R2':
-            self.controller_functions.button_r2(value)
-
-        elif name == 'BUTTON_SELECT':
-            self.controller_functions.button_select(value)
-
-        elif name == 'BUTTON_START':
-            self.controller_functions.button_start(value)
-
-        elif name == 'BUTTON_ROCKER_LEFT':
-            self.controller_functions.button_rocker_left(value)
-
-        elif name == 'BUTTON_ROCKER_RIGHT':
-            self.controller_functions.button_rocker_right(value)
-
-        elif name == 'AXIS_L2' or name == 'AXIS_R2':
-            # ignore this command but catch it in this branch, otherwise it will generate an error and cause the
-            # controller to be continuously disconnected and reconnected. This is caused by L2 and R2 generating both
-            # a button and an axis event (sometimes more than one axis events). This is a bug in the controller.
-            pass
-
-        else:
-            self.controller_functions.unknown_input(name, value)
+                print(f'{input_name}: {value}')
+        self.controller_functions.dispatch(input_name, value)
 
     # Handles events for controller
     def event_listener(self):
@@ -161,15 +97,17 @@ class PS2Controller(object):
             if raw_output:
                 _time, value, _type, number = struct.unpack('IhBB', raw_output)
                 func = _type << 8 | number
-                name = self._function_names.get(func)
-                # print(f'_time: {_time}, name: {name}, value: {value}')
-                if name is not None:
-                    self.standardize_signal(name, value)
-                else:
+                if func in BUTTON_EVENTS:
+                    self._report(BUTTON_EVENTS[func], bool(value))
+                elif func in AXIS_EVENTS:
+                    # scale to [-1, 1] and invert, so that up / left are positive
+                    self._report(AXIS_EVENTS[func], -value / self.MAX_INPUT_VALUE)
+                elif func not in IGNORED_EVENTS:
+                    # includes the initial-state events (type | 0x80) sent when the device is opened
                     if self._ignore_count > 0:
                         self._ignore_count = self._ignore_count - 1
                     if self.verbose >= 2 and self._ignore_count == 0:
-                        print(f'The received controller input {func}, is not in "_function_names"')
+                        print(f'The received controller input {func} is not a known event')
             return gc.STATE_OK
         except KeyboardInterrupt as ki:
             self._is_connected = False

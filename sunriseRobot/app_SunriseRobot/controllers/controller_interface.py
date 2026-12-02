@@ -5,13 +5,16 @@ import copy
 import warnings
 
 import args
-import utils
 import global_constants as gc
+from controllers import inputs
 
 
 class ControllerFunctions(object):
-    def __init__(self, robot_head, robot_body, arm, **kwargs):
-
+    def __init__(self, robot_head, robot_body, arm, from_vr: bool = False, **kwargs):
+        # One instance per controller. from_vr marks the controller fed by the VR / mobile app (the
+        # /vr_controller topic): push-to-talk then uses the app mic, and the toggles that would cut the app's
+        # own connection (hotspot, ROS2) or that the app does not offer (lidar) are skipped.
+        self.from_vr = from_vr
         self.robot_head = robot_head
         self.robot_body = robot_body
         self.arm = arm
@@ -34,6 +37,36 @@ class ControllerFunctions(object):
             'button_west': copy.deepcopy(self.arm.FORWARD_POSITION),
             'button_north': copy.deepcopy(self.arm.VERTICAL_POSITION),
         }
+
+        # logical input (see controllers/inputs.py) -> handler
+        self._handlers = {
+            inputs.STICK_LEFT_X: self.axis_left_x,
+            inputs.STICK_LEFT_Y: self.axis_left_y,
+            inputs.STICK_RIGHT_X: self.axis_right_x,
+            inputs.STICK_RIGHT_Y: self.axis_right_y,
+            inputs.DPAD_X: self.axis_arrows_x,
+            inputs.DPAD_Y: self.axis_arrows_y,
+            inputs.BUTTON_SOUTH: self.button_south,
+            inputs.BUTTON_EAST: self.button_east,
+            inputs.BUTTON_WEST: self.button_west,
+            inputs.BUTTON_NORTH: self.button_north,
+            inputs.BUTTON_L1: self.button_l1,
+            inputs.BUTTON_R1: self.button_r1,
+            inputs.BUTTON_L2: self.button_l2,
+            inputs.BUTTON_R2: self.button_r2,
+            inputs.BUTTON_SELECT: self.button_select,
+            inputs.BUTTON_START: self.button_start,
+            inputs.BUTTON_STICK_LEFT: self.button_stick_left,
+            inputs.BUTTON_STICK_RIGHT: self.button_stick_right,
+        }
+
+    def dispatch(self, input_name: str, value) -> None:
+        # the single entry point of the device drivers
+        handler = self._handlers.get(input_name)
+        if handler is None:
+            self.unknown_input(name=input_name, value=value)
+        else:
+            handler(value)
 
     # value is True or False for buttons
     # value is a float in range [-1, 1] for axes
@@ -109,13 +142,13 @@ class ControllerFunctions(object):
             if value < 0:
                 self.robot_head.previous_vision_model()
 
-    def button_south(self, value: bool, from_vr: bool = False) -> None:
+    def button_south(self, value: bool) -> None:
         # Push-to-talk voice interaction, active in every mode/sub-mode. A press from the physical joystick
-        # records the robot's ReSpeaker mic; a press from an app (button A, from_vr=True) records the app's
+        # records the robot's ReSpeaker mic; a press from an app (button A, self.from_vr) records the app's
         # phone/headset mic, which the app streams to /audio_from_vr. The RDK X3 routes the right source to
         # the Jetson while the button is held (see robot_head.start/stop_voice_session, audio_bridge_server
         # and vr_audio_subscriber).
-        source = 'app' if from_vr else 'robot'
+        source = 'app' if self.from_vr else 'robot'
         if value:
             self.robot_head.start_voice_session(source)
         else:
@@ -132,11 +165,11 @@ class ControllerFunctions(object):
                     or self.robot_head.robot_sub_mode == gc.SUB_MODE_ARM_IK):
                 self.memorize_or_set_arm_position(button='button_east', value=value)
 
-    def button_west(self, value: bool, from_vr: bool = False) -> None:
+    def button_west(self, value: bool) -> None:
         if self.robot_head.robot_mode == gc.MODE_USER_CONTROLLED:
             if self.robot_head.robot_sub_mode == gc.SUB_MODE_WHEELS:
                 if value:
-                    if not from_vr:
+                    if not self.from_vr:
                         if self.cooldown_ended(button='button_west'):
                             self.robot_head.toggle_lidar_listener()
             elif (self.robot_head.robot_sub_mode == gc.SUB_MODE_ARM_FK
@@ -159,24 +192,24 @@ class ControllerFunctions(object):
             if value:
                 self.internal_light.next_light_effect()
 
-    def button_l1(self, value: bool, from_vr: bool = False) -> None:
+    def button_l1(self, value: bool) -> None:
         if self.robot_head.robot_mode == gc.MODE_USER_CONTROLLED:
             # activate/deactivate hotspot
             if self.robot_head.robot_sub_mode == gc.SUB_MODE_WHEELS:
                 if value:
-                    if not from_vr:
+                    if not self.from_vr:
                         self.robot_head.toggle_hotspot()
             elif (self.robot_head.robot_sub_mode == gc.SUB_MODE_ARM_FK or
                   self.robot_head.robot_sub_mode == gc.SUB_MODE_ARM_IK):
                 # servo 6 open gripper
                 self.arm.update_speed_fk(servo_id=5, value=-value)
 
-    def button_r1(self, value: bool, from_vr: bool = False) -> None:
+    def button_r1(self, value: bool) -> None:
         if self.robot_head.robot_mode == gc.MODE_USER_CONTROLLED:
             # activate/deactivate ROS2
             if self.robot_head.robot_sub_mode == gc.SUB_MODE_WHEELS:
                 if value:
-                    if not from_vr:
+                    if not self.from_vr:
                         self.robot_head.toggle_ros2_vr_connection()
                         # if pressed from vr ignore, it would disconnect the robot
             elif (self.robot_head.robot_sub_mode == gc.SUB_MODE_ARM_FK or
@@ -212,10 +245,10 @@ class ControllerFunctions(object):
                     if self.cooldown_ended(button='button_start'):
                         self.arm.toggle_rigid()
 
-    def button_rocker_left(self, value: bool) -> None:
+    def button_stick_left(self, value: bool) -> None:
         pass
 
-    def button_rocker_right(self, value: bool) -> None:
+    def button_stick_right(self, value: bool) -> None:
         pass
 
     def unknown_input(self, name: str, value) -> None:

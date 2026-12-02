@@ -192,9 +192,9 @@ class Rig(object):
 
     def controller(self, source='ps2'):
         # ENTRY POINT: how a controller is attached to the robot
-        functions = controller_interface.ControllerFunctions(robot_head=self.head, robot_body=self.body, arm=self.arm)
-        functions.test_source = source
-        return functions
+        return controller_interface.ControllerFunctions(
+            robot_head=self.head, robot_body=self.body, arm=self.arm, from_vr=(source == 'quest'),
+        )
 
     def take_log(self):
         calls, self.log[:] = list(self.log), []
@@ -202,57 +202,22 @@ class Rig(object):
 
 
 # ----------------------------------------------------------------------------------------------------------
-# ENTRY POINT: logical input -> today's ControllerFunctions method
+# ENTRY POINT: how an input reaches the controller, and what a driver sends
 # ----------------------------------------------------------------------------------------------------------
 
-INPUT_TO_METHOD = {
-    'stick_left_x': 'axis_left_x',
-    'stick_left_y': 'axis_left_y',
-    'stick_right_x': 'axis_right_x',
-    'stick_right_y': 'axis_right_y',
-    'dpad_x': 'axis_arrows_x',
-    'dpad_y': 'axis_arrows_y',
-    'button_south': 'button_south',
-    'button_east': 'button_east',
-    'button_west': 'button_west',
-    'button_north': 'button_north',
-    'button_l1': 'button_l1',
-    'button_r1': 'button_r1',
-    'button_l2': 'button_l2',
-    'button_r2': 'button_r2',
-    'button_select': 'button_select',
-    'button_start': 'button_start',
-    'button_stick_left': 'button_rocker_left',
-    'button_stick_right': 'button_rocker_right',
-}
-METHOD_TO_INPUT = {method: name for name, method in INPUT_TO_METHOD.items()}
-# the methods that take from_vr today; the Quest driver passes from_vr=True to exactly these
-FROM_VR_METHODS = {'button_south', 'button_west', 'button_l1', 'button_r1'}
-
-
 def send(functions, input_name, value):
-    method_name = INPUT_TO_METHOD[input_name]
-    method = getattr(functions, method_name)
-    if functions.test_source == 'quest' and method_name in FROM_VR_METHODS:
-        method(value, from_vr=True)
-    else:
-        method(value)
+    functions.dispatch(input_name, value)
 
 
 def driver_inputs(log):
-    """Turns the calls a driver made on a recording ControllerFunctions into (input, value) pairs.
-
-    Also checks the from_vr wiring: a call carries from_vr=True exactly when it is one of FROM_VR_METHODS
-    and comes from the Quest (the recorder prefix says which driver it was).
-    """
+    """Turns the calls a driver made on a recording ControllerFunctions into (input, value) pairs."""
     inputs = []
     for name, args, kwargs in log:
-        prefix, method = name.split('.')
+        method = name.split('.')[1]
         if method in ('connected', 'disconnected'):
             continue
-        expected_kwargs = (('from_vr', True),) if prefix == 'quest' and method in FROM_VR_METHODS else ()
-        assert kwargs == expected_kwargs, f'{name}{args} called with {kwargs}, expected {expected_kwargs}'
-        inputs.append((METHOD_TO_INPUT[method], args[0]))
+        assert method == 'dispatch' and not kwargs, f'unexpected driver call {name}{args}{kwargs}'
+        inputs.append(args)
     return inputs
 
 
@@ -503,6 +468,13 @@ def test_cooldown_is_per_controller():
     send(ps2, 'button_start', True)
     send(quest, 'button_start', True)
     assert rig.take_log() == [call('arm.toggle_rigid'), call('arm.toggle_rigid')]
+
+
+def test_unknown_input_is_ignored():
+    rig = Rig('W')
+    functions = rig.controller()
+    functions.dispatch('button_does_not_exist', True)
+    assert rig.take_log() == []
 
 
 def test_connect_and_disconnect():

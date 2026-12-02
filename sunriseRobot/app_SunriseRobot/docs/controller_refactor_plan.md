@@ -2,7 +2,7 @@
 
 Split the controllers into device drivers, mode-agnostic actions and per-controller bindings, so that each
 controller can expose what its hardware actually has instead of pretending to be a PS2 gamepad.
-Status: step 0 done (2026-12-02), steps 1-4 not started.
+Status: steps 0-1 done (2026-12-02; step 1 still to be tried on the robot), steps 2-4 not started.
 
 ## Why: what is wrong today
 
@@ -155,9 +155,12 @@ Each step is standalone, committed on its own, and leaves the robot working.
    `driver_inputs`) are tied to today's API and change in steps 1-2. Tests that steps 3-4 change on purpose
    are marked `CHANGES IN STEP n`. Checked that deliberate breakages (sign flips, `from_vr` guard, cooldown,
    driver mappings) each fail a test.
-1. **Single entry point, no behaviour change.** Drivers emit `(input, value)` to `ControllerFunctions.dispatch`,
-   which forwards to the existing methods. The `from_vr` argument becomes a `source` attribute set when each
-   `ControllerFunctions` is built in `main_thread.py`. PS2 `if/elif` chain becomes a lookup table.
+1. **Single entry point, no behaviour change** (DONE). Drivers emit `(input, value)` to
+   `ControllerFunctions.dispatch`, which forwards to the existing methods. Input names are constants in
+   `controllers/inputs.py`. The per-call `from_vr` argument became a constructor flag, set for the VR
+   controller in `main_thread.py` (not covered by the tests: check PTT from the app on the robot). Both drivers
+   are lookup tables now (PS2 raw event code -> input, Quest message index -> input); PS2 buttons are reported
+   as bool like the Quest's. `button_rocker_left/right` renamed `button_stick_left/right`.
 2. **Bindings + adapters replace `ControllerFunctions`.** `GAMEPAD_LAYOUT` + `QUEST_OVERRIDES` reproduce today's
    behaviour exactly (the step 0 tests must pass unchanged, after switching them to the new entry point).
    Long-press state moves from `RobotHead` into the adapters; `ControllerLoop` polls the adapters for feedback.
