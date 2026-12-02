@@ -28,7 +28,6 @@ class Arm:
             raise Exception('The robotic arm is not connected. Mode "user_controlled (arm_fk)" and'
                             ' "user_controlled (arm_ik)" will not be available')
 
-        robot_head.robot_sub_mode_dict[gc.MODE_USER_CONTROLLED].append(gc.SUB_MODE_ARM_FK)
         self.is_rigid = False
         self.arm_speed_proportion_fk = parameters['arm_speed_proportion_fk']
         # arm servos
@@ -54,22 +53,6 @@ class Arm:
         # set the arm to rigid state and perform all necessary operations
         self.toggle_rigid()
 
-        robot_head.add_sub_mode_callback(
-            sub_mode=gc.SUB_MODE_ARM_FK,
-            callback=self.sub_mode_fk_start_callback,
-            start=True,
-        )
-        robot_head.add_sub_mode_callback(
-            sub_mode=gc.SUB_MODE_ARM_FK,
-            callback=self.sub_mode_arm_end_callback,
-            start=False,
-        )
-        robot_head.add_sub_mode_callback(
-            sub_mode=gc.SUB_MODE_WHEELS,
-            callback=self.sub_mode_wheel_start_callback,
-            start=True,
-        )
-
         self.arm_speed_proportion_ik = parameters['arm_speed_proportion_ik']
         # Resolved-rate (Jacobian) control tunables for IK-mode teleop. The four solver knobs are passed
         # straight to ArmKinematics.resolved_rate; the leash/gain shape how tightly the gripper tracks the
@@ -87,17 +70,6 @@ class Arm:
         # ikpy numerical optimiser (which searched iteratively on every call and made IK mode laggy); the
         # geometry is read from the same urdf/arm.urdf ikpy used. See arm_kinematics.py.
         self.kinematics = ArmKinematics(urdf_path=gc.URDF_FOLDER_PATH + 'arm.urdf', verbose=self.verbose)
-        robot_head.robot_sub_mode_dict[gc.MODE_USER_CONTROLLED].append(gc.SUB_MODE_ARM_IK)
-        robot_head.add_sub_mode_callback(
-            sub_mode=gc.SUB_MODE_ARM_IK,
-            callback=self.sub_mode_ik_start_callback,
-            start=True,
-        )
-        robot_head.add_sub_mode_callback(
-            sub_mode=gc.SUB_MODE_ARM_IK,
-            callback=self.sub_mode_arm_end_callback,
-            start=False,
-        )
         # these are the coordinates of the gripper in the robot's coordinate system. In inverse kinematics mode
         # they are used in place of the desired angles for motors 0, 1, 2, 3. Only motors 4 (gripper rotation)
         # and 5 (gripper opening) are controlled in the same way in both sub modes.
@@ -114,6 +86,29 @@ class Arm:
         self.max_ik_dt = 0.1
         # initializes gripper position and speed, and desired angles
         self.sub_mode_ik_start_callback()
+
+        # last, once nothing above can fail any more: main_thread goes on without the arm when this constructor
+        # raises, and the arm sub modes must not be selectable then
+        self._register_sub_modes()
+
+    def _register_sub_modes(self) -> None:
+        arm_sub_modes = {
+            gc.SUB_MODE_ARM_FK: self.sub_mode_fk_start_callback,
+            gc.SUB_MODE_ARM_IK: self.sub_mode_ik_start_callback,
+        }
+        for sub_mode, start_callback in arm_sub_modes.items():
+            self.robot_head.robot_sub_mode_dict[gc.MODE_USER_CONTROLLED].append(sub_mode)
+            self.robot_head.add_sub_mode_callback(sub_mode=sub_mode, callback=start_callback, start=True)
+            self.robot_head.add_sub_mode_callback(
+                sub_mode=sub_mode,
+                callback=self.sub_mode_arm_end_callback,
+                start=False,
+            )
+        self.robot_head.add_sub_mode_callback(
+            sub_mode=gc.SUB_MODE_WHEELS,
+            callback=self.sub_mode_wheel_start_callback,
+            start=True,
+        )
 
     def toggle_rigid(self, rigid: bool = None) -> None:
         if rigid is not None:

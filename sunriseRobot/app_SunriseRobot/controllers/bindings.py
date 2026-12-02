@@ -40,9 +40,49 @@ def _voice(bindings, source: str) -> Hold:
     )
 
 
+def _cooldown(bindings, adapter, name: str) -> Cooldown:
+    return Cooldown(adapter, seconds=bindings.button_cooldown, name=name, verbose=bindings.verbose)
+
+
 def gamepad_layout(bindings) -> dict:
     """The full gamepad layout (PS2 pad); other controllers start from it and override what differs."""
     head = bindings.robot_head
+
+    layout = {
+        ANY_KEY: {
+            inputs.BUTTON_SOUTH: _voice(bindings, 'robot'),
+            inputs.BUTTON_NORTH: Press(bindings.internal_light.next_light_effect),
+            inputs.BUTTON_L2: Press(head.decrease_speed_coefficient),
+            inputs.BUTTON_R2: Press(head.increase_speed_coefficient),
+            # short press: next sub-mode, long press: next mode
+            inputs.BUTTON_SELECT: TapOrHold(tap=head.next_sub_mode, hold=head.next_mode, hold_time=bindings.hold_time),
+        },
+        (USER, WHEELS): {
+            inputs.STICK_LEFT_X: Axis(lambda value: head.set_movement(speed_y=value)),
+            inputs.STICK_LEFT_Y: Axis(lambda value: head.set_movement(speed_x=value)),
+            inputs.STICK_RIGHT_X: Axis(lambda value: head.set_movement(speed_z=value)),
+            inputs.DPAD_X: Axis(lambda value: head.set_movement(speed_y=value)),
+            inputs.DPAD_Y: Axis(lambda value: head.set_movement(speed_x=value)),
+            inputs.BUTTON_EAST: Press(head.toggle_headlight),
+            inputs.BUTTON_WEST: _cooldown(bindings, Press(head.toggle_lidar_listener), name='lidar toggle'),
+            inputs.BUTTON_L1: Press(head.toggle_hotspot),
+            inputs.BUTTON_R1: Press(head.toggle_ros2_vr_connection),
+        },
+        (AUTONOMOUS_VISION, ANY): {
+            inputs.DPAD_X: Flick(pos=head.next_target, neg=head.previous_target,
+                                 threshold=bindings.flick_threshold),
+            inputs.DPAD_Y: Flick(pos=head.next_vision_model, neg=head.previous_vision_model,
+                                 threshold=bindings.flick_threshold),
+        },
+    }
+    # without the arm its sub-modes do not exist
+    if bindings.arm is not None:
+        layout.update(_arm_layout(bindings))
+    return layout
+
+
+def _arm_layout(bindings) -> dict:
+    """The arm sub-modes of the gamepad layout."""
     arm = bindings.arm
     led = bindings.led_3_pin
 
@@ -64,9 +104,6 @@ def gamepad_layout(bindings) -> dict:
             on_hold_reached=bindings.long_press_feedback,
         )
 
-    def cooldown(adapter, name: str) -> Cooldown:
-        return Cooldown(adapter, seconds=bindings.button_cooldown, name=name, verbose=bindings.verbose)
-
     def gripper(speed) -> None:
         # servo 6: negative opens, positive closes
         arm.update_speed_fk(servo_id=5, value=speed)
@@ -80,29 +117,10 @@ def gamepad_layout(bindings) -> dict:
         inputs.BUTTON_NORTH: memory_slot('slot_3'),
         inputs.BUTTON_L1: ButtonAxis(gripper, sign=-1),
         inputs.BUTTON_R1: ButtonAxis(gripper, sign=1),
-        inputs.BUTTON_START: cooldown(Press(arm.toggle_rigid), name='arm rigid toggle'),
+        inputs.BUTTON_START: _cooldown(bindings, Press(arm.toggle_rigid), name='arm rigid toggle'),
     }
 
     return {
-        ANY_KEY: {
-            inputs.BUTTON_SOUTH: _voice(bindings, 'robot'),
-            inputs.BUTTON_NORTH: Press(bindings.internal_light.next_light_effect),
-            inputs.BUTTON_L2: Press(head.decrease_speed_coefficient),
-            inputs.BUTTON_R2: Press(head.increase_speed_coefficient),
-            # short press: next sub-mode, long press: next mode
-            inputs.BUTTON_SELECT: TapOrHold(tap=head.next_sub_mode, hold=head.next_mode, hold_time=bindings.hold_time),
-        },
-        (USER, WHEELS): {
-            inputs.STICK_LEFT_X: Axis(lambda value: head.set_movement(speed_y=value)),
-            inputs.STICK_LEFT_Y: Axis(lambda value: head.set_movement(speed_x=value)),
-            inputs.STICK_RIGHT_X: Axis(lambda value: head.set_movement(speed_z=value)),
-            inputs.DPAD_X: Axis(lambda value: head.set_movement(speed_y=value)),
-            inputs.DPAD_Y: Axis(lambda value: head.set_movement(speed_x=value)),
-            inputs.BUTTON_EAST: Press(head.toggle_headlight),
-            inputs.BUTTON_WEST: cooldown(Press(head.toggle_lidar_listener), name='lidar toggle'),
-            inputs.BUTTON_L1: Press(head.toggle_hotspot),
-            inputs.BUTTON_R1: Press(head.toggle_ros2_vr_connection),
-        },
         (USER, ARM_FK): dict(arm_common, **{
             inputs.STICK_LEFT_X: Axis(lambda value: arm.update_speed_fk(servo_id=0, value=-value)),  # base
             inputs.STICK_LEFT_Y: Axis(lambda value: arm.update_speed_fk(servo_id=1, value=-value)),  # servo 2
@@ -115,12 +133,6 @@ def gamepad_layout(bindings) -> dict:
             # up / down, inverted: pushing the stick up moves the gripper down, which feels more natural
             inputs.STICK_RIGHT_Y: Axis(lambda value: arm.update_speed_ik(value_z=-value)),
         }),
-        (AUTONOMOUS_VISION, ANY): {
-            inputs.DPAD_X: Flick(pos=head.next_target, neg=head.previous_target,
-                                 threshold=bindings.flick_threshold),
-            inputs.DPAD_Y: Flick(pos=head.next_vision_model, neg=head.previous_vision_model,
-                                 threshold=bindings.flick_threshold),
-        },
     }
 
 

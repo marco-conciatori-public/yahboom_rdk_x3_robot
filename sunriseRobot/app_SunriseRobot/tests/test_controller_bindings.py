@@ -743,6 +743,27 @@ def test_quest_driver_event_order():
 
 
 # ----------------------------------------------------------------------------------------------------------
+# without the arm (main_thread passes arm=None when it is not connected)
+# ----------------------------------------------------------------------------------------------------------
+
+def test_wheels_work_without_the_arm():
+    for source in ('ps2', 'quest'):
+        rig = Rig('W')
+        rig.arm = None
+        functions = rig.controller(source)
+        send(functions, 'stick_left_y', 0.5)
+        send(functions, 'button_start', True)
+        assert rig.take_log() == [call('head.set_movement', speed_x=0.5)], source
+
+
+def test_control_loop_works_without_the_arm():
+    rig = Rig('W')
+    rig.arm = None
+    rig.loop().update_robot_loop()
+    assert 'body.set_car_motion' in [entry[0] for entry in rig.take_log()]
+
+
+# ----------------------------------------------------------------------------------------------------------
 
 def _run_all():
     tests = [value for name, value in sorted(globals().items())

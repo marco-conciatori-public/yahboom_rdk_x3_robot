@@ -12,10 +12,9 @@ class AvailableFunctions:
         """
         self.robot_body = robot_body
         self.robot_head = robot_head
-        if arm is not None:
-            self.arm = arm
-        if light is not None:
-            self.light = light
+        # None when the module is not available
+        self.arm = arm
+        self.light = light
         self.verbose = verbose
         self.EXCLUDED_METHODS = [
             'add_mode_callback',
