@@ -1,0 +1,182 @@
+# Controller refactor plan
+
+Split the controllers into device drivers, mode-agnostic actions and per-controller bindings, so that each
+controller can expose what its hardware actually has instead of pretending to be a PS2 gamepad.
+Status: plan only, nothing implemented (2026-12-02).
+
+## Why: what is wrong today
+
+`controllers/controller_interface.py` (`ControllerFunctions`) is really a **virtual PS2 gamepad with the robot
+behaviour hard-wired to its buttons**: one method per PS2 input (`button_south`, `axis_arrows_x`, ...), each
+containing the mode/sub-mode `if` ladder. The drivers (`ps2_controller.py`, `meta_quest_3_controller.py`) can
+only translate their hardware into PS2 input names, so they end up as passthroughs. Concrete consequences:
+
+- **`from_vr` leaks the caller into the shared layer.** `button_south`, `button_west`, `button_l1`, `button_r1`
+  take a `from_vr` flag to change behaviour (PTT audio source, skip hotspot / ROS2 / lidar toggles).
+- **The Quest cannot reach several functions**, by accident of the PS2 layout, not by choice:
+  - arm FK servos 3 and 4 (`servo_id` 2 and 3) are only on the arrows, and the Quest has no arrows;
+  - in autonomous vision mode, next/previous target and next/previous vision model are only on the arrows;
+  - the light effect is only on North (Y), which the VR app reserves;
+  - meanwhile right stick Y is unused in FK, and in autonomous mode both sticks are unused.
+- **Gesture logic is mixed into behaviour.** Long press (select, arm memory), cooldown (lidar toggle, arm rigid)
+  and edge detection live inside the action methods. The long-press state lives on `RobotHead`
+  (`button_press_timestamp`, `one_time_check`) keyed by button name only, so a PS2 "east" and a VR "east" share
+  one timer, and `controller_loop.py` polls it (with `arm.memorizable_button_list`) to give the LED/beep feedback.
+- **Arm memory is not shared.** `main_thread.py` builds one `ControllerFunctions` per controller thread, so each
+  controller has its own `memorized_arm_position`: a position stored on the PS2 pad cannot be recalled from VR.
+  Cooldowns are per instance too, so the two controllers can toggle the same thing back to back.
+
+## Design: three layers
+
+```
+ device driver            bindings (per controller)                    actions
+┌─────────────┐  input,  ┌──────────────────────────────────────┐    ┌───────────────────┐
+│ PS2 / Quest │ ───────▶ │ (mode, sub-mode, input) → adapter →  │ ─▶ │ RobotHead / Arm   │
+│ normalize,  │  value   │   action                             │    │ mode-agnostic     │
+│ deadzone,   │          │ shared gamepad layout + per-device   │    │ verbs             │
+│ on-change   │          │ overrides; gesture state lives here  │    │                   │
+└─────────────┘          └──────────────────────────────────────┘    └───────────────────┘
+```
+
+### 1. Device drivers (`controllers/ps2_controller.py`, `controllers/meta_quest_3_controller.py`)
+
+- Read the device, normalize values (axes in [-1, 1], buttons bool), apply deadzone, emit only changes.
+- Call one entry point, `bindings.dispatch(input, value)`, instead of 20 named methods. The `if/elif` chain in
+  `PS2Controller.standardize_signal` becomes a table (raw code → logical input, scale sign).
+- Logical input names follow a **standard gamepad vocabulary** (`stick_left_x`, `stick_left_y`,
+  `stick_right_x`, `stick_right_y`, `dpad_x`, `dpad_y`, `button_south/east/west/north`, `button_l1/r1/l2/r2`,
+  `button_select`, `button_start`, `button_stick_left/right`), the same idea as SDL's GameController mapping.
+  Both devices are gamepads, so sharing the vocabulary is honest; the difference from today is that each
+  driver declares **which inputs it actually has**, and the layout can differ per controller.
+- Analog-to-digital stays in the driver when the device's natural use is a button (Quest index/grip triggers
+  reported as `button_l1/r1/l2/r2` with `trigger_threshold`, as today).
+- Connection bookkeeping (`connected` / `disconnected` → `robot_head.register/unregister_controller`) moves out
+  of `ControllerFunctions` into a small helper the drivers call directly.
+
+### 2. Actions (mostly already existing on `RobotHead` and `Arm`)
+
+Mode-agnostic verbs, no knowledge of buttons or modes. Existing: `set_movement`, `arm.update_speed_fk`,
+`arm.update_speed_ik`, `arm.toggle_rigid`, `toggle_headlight`, `toggle_lidar_listener`, `toggle_hotspot`,
+`toggle_ros2_vr_connection`, `increase/decrease_speed_coefficient`, `next_mode`, `next_sub_mode`,
+`next/previous_target`, `next/previous_vision_model`, `start/stop_voice_session(source)`,
+`internal_light.next_light_effect`.
+
+New, small:
+- **Arm memory** as an object of its own (on `Arm`, which already owns `memorizable_button_list`):
+  `store(slot)`, `recall(slot)`, slots named by id (`'slot_1'`...), not by button. One instance shared by all
+  controllers. Seeded with folded / forward / vertical as today.
+- **Gripper**: `gripper(speed)` wrapping `update_speed_fk(servo_id=5, ...)`, so bindings read as intent.
+
+No separate `Actions` facade class unless the bindings get unreadable without it: bindings can reference the
+`RobotHead` / `Arm` methods directly.
+
+### 3. Bindings (`controllers/bindings.py`, new)
+
+A table from **(mode, sub-mode, input) → adapter(action)**. Mode lives here, not in the actions: "left stick
+drives the wheels in wheels mode" is a fact about a layout.
+
+- **Lookup order**: `(mode, sub_mode)` → `(mode, ANY)` → `(ANY, ANY)`. Global bindings (select, speed, PTT) go in
+  `(ANY, ANY)` once instead of being repeated per mode.
+- **One shared `GAMEPAD_LAYOUT`** reproducing today's PS2 behaviour, plus **per-controller overrides** of the
+  same shape merged on top; an override value of `None` unbinds an input. A future device with nothing in common
+  (keyboard, the GPIO buttons) gets a full layout of its own.
+- **Python dicts referencing functions, not YAML**: with two controllers, a typo should fail at import, not at
+  the first button press. Making the layout editable from config can come later if remapping without code is
+  ever wanted. Numeric tunables stay in YAML (see *Configuration*).
+
+**Adapters** turn an input stream into action calls. They own all gesture state, keyed by
+`(controller, input)` so two controllers never share a timer:
+
+| Adapter | Input | Behaviour | Used for |
+|---|---|---|---|
+| `axis(fn, sign)` | axis | call every change with `sign * value` | sticks, arrows in wheels/FK/IK |
+| `button_axis(fn, sign)` | button | pressed → `sign`, released → 0 | gripper on L1/R1 |
+| `press(fn)` | button | rising edge | speed ±, headlight, light effect |
+| `hold(start, stop)` | button | rising → start, falling → stop | push-to-talk |
+| `tap_or_hold(tap, hold)` | button | released before / after `hold_time` | select (sub-mode / mode), arm memory (recall / store) |
+| `flick(pos, neg)` | axis | fires once when crossing `±flick_threshold`, re-arms at centre | target / vision model cycling (arrows on PS2, sticks on Quest) |
+| `cooldown(adapter)` | any | drops calls within `button_cooldown` | lidar toggle, arm rigid |
+
+- **Cooldown is keyed by action, not by button**, so PS2 + VR cannot double-toggle the same thing.
+- **Long-press feedback** (LED orange on press, green + short beep when the hold time is reached): the PS2 thread
+  blocks on `read(8)`, so it cannot fire a time-based callback. Keep the current approach of
+  `ControllerLoop` polling, but poll the `tap_or_hold` adapters' pending holds instead of
+  `robot_head.button_press_timestamp` / `one_time_check` / `arm.memorizable_button_list`, which all go away.
+
+Sketch:
+
+```python
+GAMEPAD_LAYOUT = {
+    (ANY, ANY): {
+        'button_select': tap_or_hold(tap=head.next_sub_mode, hold=head.next_mode),
+        'button_l2': press(head.decrease_speed_coefficient),
+        'button_r2': press(head.increase_speed_coefficient),
+        'button_south': hold(partial(head.start_voice_session, 'robot'),
+                             partial(head.stop_voice_session, 'robot')),
+        'button_north': press(internal_light.next_light_effect),
+    },
+    (USER, WHEELS): {
+        'stick_left_x': axis(lambda v: head.set_movement(speed_y=v)),
+        'button_l1': press(head.toggle_hotspot),
+        ...
+    },
+    (USER, ARM_FK): {...},
+    (AUTONOMOUS_VISION, ANY): {
+        'dpad_x': flick(pos=head.next_target, neg=head.previous_target),
+        ...
+    },
+}
+
+QUEST_OVERRIDES = {
+    (ANY, ANY): {'button_south': hold(... 'app' ...)},   # replaces from_vr in PTT
+    (USER, WHEELS): {'button_west': None, 'button_l1': None, 'button_r1': None},  # replaces from_vr skips
+    ...
+}
+```
+
+## Steps
+
+Each step is standalone, committed on its own, and leaves the robot working.
+
+0. **Characterization tests** of today's `ControllerFunctions` (new `tests/test_controller_bindings.py`, plain
+   pytest file also runnable directly from the IDE, like `robot_link/tests/test_protocol.py`). Fake `RobotHead`
+   / `Arm` / light / LED that record calls; for every (mode, sub-mode, input, value, controller) assert the
+   calls made. Runs off-robot. This is the safety net for step 2.
+1. **Single entry point, no behaviour change.** Drivers emit `(input, value)` to `ControllerFunctions.dispatch`,
+   which forwards to the existing methods. The `from_vr` argument becomes a `source` attribute set when each
+   `ControllerFunctions` is built in `main_thread.py`. PS2 `if/elif` chain becomes a lookup table.
+2. **Bindings + adapters replace `ControllerFunctions`.** `GAMEPAD_LAYOUT` + `QUEST_OVERRIDES` reproduce today's
+   behaviour exactly (the step 0 tests must pass unchanged, after switching them to the new entry point).
+   Long-press state moves from `RobotHead` into the adapters; `ControllerLoop` polls the adapters for feedback.
+   `controller_interface.py` is deleted.
+3. **Shared state fixes**: one arm memory shared by both controllers, cooldown keyed by action. (Behaviour
+   change, small; update the tests.)
+4. **Fill the Quest gaps** with `QUEST_OVERRIDES` (see open questions for the exact mapping), then update
+   `docs/vr_controller_map_en.pptx` / `_it.pptx` (and the PS2 maps if anything moved).
+
+Verification on the robot after steps 1, 2 and 4: with both PS2 and Quest, go through wheels / FK / IK /
+autonomous vision and press every bound input; check PTT from both sources, long press feedback (LED + beep)
+on select and on each memory slot, and that VR still cannot toggle ROS2 / hotspot / lidar.
+
+## Configuration
+
+Per the "every parameter in a config file" rule, the tunables stay in YAML with defaults:
+
+- `controller_interface.yaml` → renamed `controller_bindings.yaml`: `button_cooldown`, `hold_time` (moved from
+  `robot_head.yaml` `button_press_required_time`, which the GPIO buttons also use: keep it there and read it
+  from both, or duplicate it; decide in step 2), `flick_threshold` (new), `verbose`.
+- `meta_quest_3_controller.yaml`: unchanged (`axis_deadzone`, `trigger_threshold`, topic).
+
+## Open questions
+
+- **Shared arm memory**: is the per-controller memory today intended? Plan assumes not (step 3).
+- **Quest mapping for the missing functions** (step 4). Proposal:
+  - FK: right stick Y → servo 3 (`servo_id` 2, unused today); servo 4 (`servo_id` 3) needs another input:
+    either a modifier (hold a grip: right stick X switches from gripper rotation to servo 4), or right stick
+    click (today `button_start` = arm rigid, which could move to a long press of left stick click).
+  - Autonomous vision: right stick X flick → next/previous target, right stick Y flick → next/previous model
+    (sticks are unused in that mode).
+  - Light effect: no free button on the Quest; leave it PS2-only, or put it on a flick in wheels mode.
+- **Out of scope for now**: the GPIO buttons (`gpio/button_2_pin.py`, their own long-press logic) and the touch
+  panel commands could later become one more device with its own layout and reuse the adapters; not part of
+  this refactor.
