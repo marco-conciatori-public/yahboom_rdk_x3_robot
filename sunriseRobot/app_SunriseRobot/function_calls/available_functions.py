@@ -61,6 +61,13 @@ class AvailableFunctions:
     #         raise ValueError('Arm module is not initialized.')
     #     self.arm.toggle_rigid(rigid=rigid)
 
+    def _command_arm(self, set_target: callable) -> None:
+        if self.arm is None:
+            raise ValueError('Arm module is not initialized.')
+        if not self.arm.move_to_target(set_target):
+            # printed, not warnings.warn, which shows the same message only once
+            print(f'Arm command ignored: the arm does not move in {self.robot_head.robot_mode} mode')
+
     def set_arm_joint_angles(self,
                              base_rotation: int = None,
                              base_inclination: int = None,
@@ -69,18 +76,16 @@ class AvailableFunctions:
                              gripper_rotation: int = None,
                              gripper_opening: int = None,
                              ) -> None:
-        if self.arm is None:
-            raise ValueError('Arm module is not initialized.')
         # for the robot, gripper_opening=0 means fully open, gripper_opening=180 means fully closed.
         # however, gemini expects the opposite, so we need to invert the value.
         if gripper_opening is not None:
             gripper_opening = 180 - gripper_opening
-        self.arm.set_desired_angles(angle_list=[base_rotation,
-                                                base_inclination,
-                                                elbow_1_inclination,
-                                                elbow_2_inclination,
-                                                gripper_rotation,
-                                                gripper_opening])
+        self._command_arm(lambda: self.arm.set_desired_angles(angle_list=[base_rotation,
+                                                                          base_inclination,
+                                                                          elbow_1_inclination,
+                                                                          elbow_2_inclination,
+                                                                          gripper_rotation,
+                                                                          gripper_opening]))
 
     # def change_light_effect(self) -> None:
     #     if self.light is None:
@@ -99,18 +104,19 @@ class AvailableFunctions:
         :param y_axis: Movement along the Y-axis (forward/backward).
         :param z_axis: Movement along the Z-axis (up/down).
         """
-        if self.arm is None:
-            raise ValueError('Arm module is not initialized.')
-        # the number should be smaller, hence the "/ 5"
-        current_gripper_pos = self.arm.get_gripper_position()
-        # left and right are inverted
-        if x_axis is not None:
-            current_gripper_pos[0] -= x_axis / 5
-        if y_axis is not None:
-            current_gripper_pos[1] += y_axis / 5
-        if z_axis is not None:
-            current_gripper_pos[2] += z_axis / 5
-        self.arm.set_gripper_position(current_gripper_pos)
+        def set_target() -> None:
+            # the number should be smaller, hence the "/ 5"
+            current_gripper_pos = self.arm.get_gripper_position()
+            # left and right are inverted
+            if x_axis is not None:
+                current_gripper_pos[0] -= x_axis / 5
+            if y_axis is not None:
+                current_gripper_pos[1] += y_axis / 5
+            if z_axis is not None:
+                current_gripper_pos[2] += z_axis / 5
+            self.arm.set_gripper_position(current_gripper_pos)
+
+        self._command_arm(set_target)
 
     def control_gripper(self, rotation: float = None, opening: bool = None) -> None:
         """
@@ -118,8 +124,6 @@ class AvailableFunctions:
         :param rotation: The rotation of the gripper, between 0 and 180 degrees.
         :param opening: The opening of the gripper. If True, the gripper is fully open, if False, it is fully closed.
         """
-        if self.arm is None:
-            raise ValueError('Arm module is not initialized.')
         # Convert opening to degrees (0-180)
         opening_degrees = None
         if opening is not None:
@@ -127,4 +131,7 @@ class AvailableFunctions:
                 opening_degrees = 180
             else:
                 opening_degrees = 0
-        self.arm.set_gripper_state(gripper_rotation=rotation, gripper_opening=opening_degrees)
+        self._command_arm(lambda: self.arm.set_gripper_state(
+            gripper_rotation=rotation,
+            gripper_opening=opening_degrees,
+        ))

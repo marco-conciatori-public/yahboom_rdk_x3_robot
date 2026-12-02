@@ -45,10 +45,10 @@ class Arm:
         # use a slower speed (higher value)
         self.arm_automated_speed = parameters['arm_automated_speed']
         self.run_time = self.arm_automated_speed[0]
-        # see fold() and resend_fold()
-        self.fold_resend_delays = sorted(parameters['fold_resend_delays'])
-        self._fold_command = None  # (angle list, run time) of the last fold
-        self._fold_resend_times = ()
+        # see send_desired_angles() and resend_command()
+        self.command_resend_delays = sorted(parameters['command_resend_delays'])
+        self._last_command = None  # (angle list, run time) of the last command sent by send_desired_angles
+        self._resend_times = ()
 
         # set the arm to rigid state and perform all necessary operations
         self.toggle_rigid()
@@ -315,7 +315,7 @@ class Arm:
 
     def sub_mode_ik_start_callback(self) -> None:
         # this function is called when the arm is switched to inverse kinematics sub mode
-        self._fold_resend_times = ()
+        self._resend_times = ()
         self.toggle_rigid(rigid=True)
 
         # self.set_desired_angles(self.get_safe_arm_angle_list(clamped=True, default_value=90))
@@ -329,7 +329,7 @@ class Arm:
         self.last_ik_update_time = time.time()
 
     def sub_mode_fk_start_callback(self) -> None:
-        self._fold_resend_times = ()
+        self._resend_times = ()
         self.toggle_rigid(rigid=True)
         # this function is called when the arm is switched to forward kinematics sub mode
         self.servo_speed_list = [0, 0, 0, 0, 0, 0]
@@ -350,26 +350,45 @@ class Arm:
         self.toggle_rigid(rigid=True)
         # fold the arm to a safe position, so it doesn't hit against anything
         self.set_desired_angles(self.FOLDED_POSITION)
-        self.robot_body.set_arm_angle_list(angle_s=self.desired_angle_list, run_time=self.run_time)
+        self.send_desired_angles()
         self.servo_speed_list = [0, 0, 0, 0, 0, 0]
         self.gripper_speed = [0, 0, 0]
-        # Outside the arm sub modes the control loop does not keep sending the arm angles, so if this command is lost
-        # (the serial link has no acknowledgement), or a command with the old angles that the loop was already
-        # preparing arrives after it, the arm stays where it is. Send it again a little later.
-        self._fold_command = (list(self.desired_angle_list), self.run_time)
-        now = time.time()
-        self._fold_resend_times = tuple(now + delay for delay in self.fold_resend_delays)
 
-    def resend_fold(self) -> None:
-        # Called by the control loop at every iteration. It sends its own copy of the folded angles and leaves
-        # desired_angle_list alone, which an arm sub mode starting right now may be changing.
-        resend_times = self._fold_resend_times
+    def move_to_target(self, set_target: callable) -> bool:
+        # For the commands that do not come from a controller (voice). set_target changes the desired angles; they
+        # are sent in any sub mode of the user controlled mode, while in the other modes the arm stays folded.
+        # Under the lock of the mode changes, so the arm cannot be folded by one halfway through.
+        with self.robot_head.state_lock:
+            if self.robot_head.robot_mode != gc.MODE_USER_CONTROLLED:
+                return False
+            set_target()
+            # in the arm sub modes the control loop sends the desired angles
+            if self.robot_head.robot_sub_mode == gc.SUB_MODE_WHEELS:
+                self.send_desired_angles()
+            return True
+
+    def send_desired_angles(self) -> None:
+        # Outside the arm sub modes the control loop does not keep sending the arm angles, so if this command is lost
+        # (the serial link has no acknowledgement) the arm stays where it is. Send it again a little later.
+        self.robot_body.set_arm_angle_list(angle_s=self.desired_angle_list, run_time=self.run_time)
+        self._last_command = (list(self.desired_angle_list), self.run_time)
+        now = time.time()
+        self._resend_times = tuple(now + delay for delay in self.command_resend_delays)
+
+    def resend_command(self) -> None:
+        # called by the control loop at every iteration
+        resend_times = self._resend_times
         if not resend_times or time.time() < resend_times[0]:
             return
-        # under the lock of the mode changes, so a sub mode that has just started is not followed by a fold
-        with self.robot_head._state_lock:
-            if self._fold_resend_times != resend_times:
-                return  # an arm sub mode has started, or the arm has been folded again
-            self._fold_resend_times = resend_times[1:]
-            angle_list, run_time = self._fold_command
+        # Under the lock of the mode changes, so an arm sub mode that has just started is not followed by an old command.
+        # The control loop must not wait for it: if it is busy, the next iteration tries again.
+        if not self.robot_head.state_lock.acquire(blocking=False):
+            return
+        try:
+            if self._resend_times != resend_times:
+                return  # an arm sub mode has started, or there is a newer command
+            self._resend_times = resend_times[1:]
+            angle_list, run_time = self._last_command
             self.robot_body.set_arm_angle_list(angle_s=angle_list, run_time=run_time)
+        finally:
+            self.robot_head.state_lock.release()

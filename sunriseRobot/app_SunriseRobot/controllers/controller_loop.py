@@ -93,7 +93,7 @@ class ControllerLoop(object):
 
         # before the obstacle check, which can end the iteration early, and in every mode
         if self.arm is not None:
-            self.arm.resend_fold()
+            self.arm.resend_command()
 
         # wheels
         if self.robot_head.robot_mode == gc.MODE_USER_CONTROLLED:
@@ -160,12 +160,23 @@ class ControllerLoop(object):
                 v_z=self.robot_head.speed_z,
             )
 
-            # Only drive the arm while an arm sub-mode is active. In wheels sub-mode the arm is already
-            # folded and held rigid by sub_mode_wheel_start_callback, so re-sending its angles every loop is
+            # Only drive the arm while an arm sub-mode is active. In wheels sub-mode it is still, except for the
+            # commands it sends (and repeats, see resend_command) itself, so re-sending its angles every loop is
             # redundant and just puts arm frames on the shared UART for no reason.
-            if self.arm is not None and self.arm.is_rigid and self.robot_head.robot_sub_mode != gc.SUB_MODE_WHEELS:
-                self.arm.update_desired_angles()
-                self.robot_body.set_arm_angle_list(angle_s=self.arm.desired_angle_list, run_time=self.arm.run_time)
+            if self.arm is not None and self.robot_head.robot_sub_mode in (gc.SUB_MODE_ARM_FK, gc.SUB_MODE_ARM_IK):
+                # Checked again under the lock of the mode changes: without it, a change to wheels in the middle of
+                # this block could have its folded angles overwritten, or followed, by the old ones.
+                if self.robot_head.state_lock.acquire(blocking=False):
+                    try:
+                        if self.arm.is_rigid and self.robot_head.robot_sub_mode in (gc.SUB_MODE_ARM_FK,
+                                                                                    gc.SUB_MODE_ARM_IK):
+                            self.arm.update_desired_angles()
+                            self.robot_body.set_arm_angle_list(
+                                angle_s=self.arm.desired_angle_list,
+                                run_time=self.arm.run_time,
+                            )
+                    finally:
+                        self.robot_head.state_lock.release()
 
         else:
             time.sleep(2)

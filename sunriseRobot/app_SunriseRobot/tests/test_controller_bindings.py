@@ -18,6 +18,7 @@ or run this file directly (IDE Run button); it works from any working directory.
 import io
 import sys
 import struct
+import threading
 import types
 from pathlib import Path
 
@@ -171,6 +172,7 @@ class Rig(object):
         self.head.led_3_pin = self.led
         self.head.button_press_required_time = HOLD_TIME
         # read by ControllerLoop only
+        self.head.state_lock = threading.RLock()
         self.head.connected_controllers = 1
         self.head.buzzer_state_changed = False
         self.head.lidar_listener_status = 'inactive'
@@ -740,6 +742,49 @@ def test_quest_driver_event_order():
     _quest_state(driver, axes={0: 0.5, 6: 0.9}, buttons={1: 1})
     driver.event_listener()
     assert driver_inputs(log) == [('button_east', True), ('button_r1', True), ('stick_left_x', 0.5)]
+
+
+# ----------------------------------------------------------------------------------------------------------
+# the control loop drives the arm in its sub-modes only, and never waits for a mode change
+# ----------------------------------------------------------------------------------------------------------
+
+def _loop_drives_arm(rig):
+    rig.take_log()
+    rig.loop().update_robot_loop()
+    return 'body.set_arm_angle_list' in [entry[0] for entry in rig.take_log()]
+
+
+def test_control_loop_drives_the_arm_in_its_sub_modes():
+    for mode, expected in (('FK', True), ('IK', True), ('W', False)):
+        rig = Rig(mode)
+        rig.arm.is_rigid = True
+        rig.arm.desired_angle_list = [90] * 6
+        rig.arm.run_time = 0
+        assert _loop_drives_arm(rig) == expected, mode
+
+
+def test_control_loop_skips_the_arm_during_a_mode_change():
+    rig = Rig('IK')
+    rig.arm.is_rigid = True
+    rig.arm.desired_angle_list = [90] * 6
+    rig.arm.run_time = 0
+    # the lock is reentrant, so it has to be held by another thread
+    held, done = threading.Event(), threading.Event()
+
+    def mode_change():
+        with rig.head.state_lock:
+            held.set()
+            done.wait(5)
+
+    thread = threading.Thread(target=mode_change)
+    thread.start()
+    held.wait(5)
+    try:
+        assert not _loop_drives_arm(rig)
+    finally:
+        done.set()
+        thread.join()
+    assert _loop_drives_arm(rig)
 
 
 # ----------------------------------------------------------------------------------------------------------

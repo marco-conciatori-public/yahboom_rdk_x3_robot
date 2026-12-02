@@ -25,6 +25,7 @@ resolved_rate_ik:
 # arm_automated_speed=0 is too fast, so the maximum allowed is higher (which mean a lower speed)
 arm_automated_speed: [600, 2000]
 
-# When leaving the arm sub modes the arm folds. The fold command is sent again after these delays (seconds), in case
-# the first one was lost: one right away, one when the slowest movement (2000 ms) is surely over.
-fold_resend_delays: [0.1, 2.5]
+# Outside the arm sub modes the arm only moves to fold (when leaving them) and for voice commands. These commands are
+# sent again after these delays (seconds), in case the first one was lost: one right away, one when the slowest movement
+# (2000 ms) is surely over.
+command_resend_delays: [0.1, 2.5]

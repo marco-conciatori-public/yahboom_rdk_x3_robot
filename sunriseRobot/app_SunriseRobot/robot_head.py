@@ -28,11 +28,13 @@ class RobotHead:
         # calls can interleave (a lost controller count, or start/end callbacks fired for a mode that is no
         # longer current).
         # Plain single-attribute reads (robot_mode, speed_x, ...) are atomic on their own and deliberately
-        # stay lock-free, so the hot control loop never blocks on this.
+        # stay lock-free, so the hot control loop never blocks on this. Where the loop needs the lock (the arm
+        # commands, also taken by Arm) it only tries to acquire it, and skips that step for one iteration if it
+        # is busy.
         # Reentrant (RLock) because the mode callbacks are fired while holding it and may call back in here.
         # Lock ordering: this lock is always taken *before* RobotBody._serial_lock (mode callbacks send UART
         # frames), never the other way round, so the two cannot deadlock.
-        self._state_lock = threading.RLock()
+        self.state_lock = threading.RLock()
 
         # controller parameters
         self.controller_id_list = []
@@ -124,7 +126,7 @@ class RobotHead:
         # Locked: the joystick press arrives on the PS2 thread and the app press on the VR controller thread,
         # so without it both could pass the "is a session already active?" check and each set its own source,
         # leaving voice_session_source disagreeing with what the mic bridge is actually streaming.
-        with self._state_lock:
+        with self.state_lock:
             if self.voice_session_active:
                 return
             self.voice_session_source = source
@@ -139,7 +141,7 @@ class RobotHead:
         # app button-A release while the joystick owns the session) does not cut the session short.
         # Locked for the same reason as start_voice_session: the ownership check and the clearing of the
         # three pieces of session state have to happen as one step.
-        with self._state_lock:
+        with self.state_lock:
             if not self.voice_session_active or self.voice_session_source != source:
                 return
             self.voice_session_active = False
@@ -159,7 +161,7 @@ class RobotHead:
         :param controller_id: id of the controller that connected.
         :return: True if the controller was registered, False if that id was already registered.
         """
-        with self._state_lock:
+        with self.state_lock:
             if controller_id in self.controller_id_list:
                 return False
             self.controller_id_list.append(controller_id)
@@ -172,7 +174,7 @@ class RobotHead:
         :param controller_id: id of the controller that disconnected.
         :return: True if the controller was removed, False if that id was not registered.
         """
-        with self._state_lock:
+        with self.state_lock:
             if controller_id not in self.controller_id_list:
                 return False
             self.controller_id_list.remove(controller_id)
@@ -188,7 +190,7 @@ class RobotHead:
         back into it, so a removal landing between the two would raise IndexError.
         :param mode: the mode to remove. Does nothing if it is not in the list.
         """
-        with self._state_lock:
+        with self.state_lock:
             if mode not in self.robot_mode_list:
                 return
             self.robot_mode_list.remove(mode)
@@ -205,7 +207,7 @@ class RobotHead:
         # button thread; if two calls interleaved, one could fire the start callbacks of a mode the other has
         # already left, leaving the hardware (arm rigid state, lights) configured for the wrong mode. The
         # callbacks are short (they set fields and send a few UART frames), so the lock is never held long.
-        with self._state_lock:
+        with self.state_lock:
             self.led_3_pin.set_color(gc.POWER_OFF)
             self.internal_light.stop()
             previous_mode = self.robot_mode
@@ -258,7 +260,7 @@ class RobotHead:
         # Held under the same lock as next_mode, and for the same reason: this is a read-modify-write on
         # robot_sub_mode followed by callbacks that reconfigure the hardware. It also has to be mutually
         # exclusive with next_mode itself, which writes both robot_mode and robot_sub_mode.
-        with self._state_lock:
+        with self.state_lock:
             if self.robot_mode not in self.robot_sub_mode_dict:
                 assert self.robot_sub_mode is None, f'Robot mode {self.robot_mode} does not have sub modes, ' \
                     f'but current sub mode is {self.robot_sub_mode}'
