@@ -2,7 +2,7 @@
 
 Split the controllers into device drivers, mode-agnostic actions and per-controller bindings, so that each
 controller can expose what its hardware actually has instead of pretending to be a PS2 gamepad.
-Status: plan only, open questions decided, nothing implemented (2026-12-02).
+Status: step 0 done (2026-12-02), steps 1-4 not started.
 
 ## Why: what is wrong today
 
@@ -147,10 +147,14 @@ QUEST_OVERRIDES = {
 
 Each step is standalone, committed on its own, and leaves the robot working.
 
-0. **Characterization tests** of today's `ControllerFunctions` (new `tests/test_controller_bindings.py`, plain
-   pytest file also runnable directly from the IDE, like `robot_link/tests/test_protocol.py`). Fake `RobotHead`
-   / `Arm` / light / LED that record calls; for every (mode, sub-mode, input, value, controller) assert the
-   calls made. Runs off-robot. This is the safety net for step 2.
+0. **Characterization tests** (DONE): `tests/test_controller_bindings.py`, 22 tests, plain pytest file also
+   runnable directly from the IDE, standard library only (args / utils / ROS2 listeners stubbed, fake clock).
+   Covers every (source, mode, input) of `ControllerFunctions` in one table, long presses (select, arm memory),
+   the long-press feedback in `ControllerLoop`, cooldowns, and both drivers from raw events to logical inputs.
+   Inputs use the logical vocabulary; only the helpers marked `ENTRY POINT` (`Rig.controller`, `send`,
+   `driver_inputs`) are tied to today's API and change in steps 1-2. Tests that steps 3-4 change on purpose
+   are marked `CHANGES IN STEP n`. Checked that deliberate breakages (sign flips, `from_vr` guard, cooldown,
+   driver mappings) each fail a test.
 1. **Single entry point, no behaviour change.** Drivers emit `(input, value)` to `ControllerFunctions.dispatch`,
    which forwards to the existing methods. The `from_vr` argument becomes a `source` attribute set when each
    `ControllerFunctions` is built in `main_thread.py`. PS2 `if/elif` chain becomes a lookup table.
@@ -166,7 +170,7 @@ Each step is standalone, committed on its own, and leaves the robot working.
 
 Verification on the robot after steps 1, 2 and 4: with both PS2 and Quest, go through wheels / FK / IK /
 autonomous vision and press every bound input; check PTT from both sources, long press feedback (LED + beep)
-on select and on each memory slot, and that VR still cannot toggle ROS2 / hotspot / lidar. After step 4 also:
+on each memory slot (select has none today), and that VR still cannot toggle ROS2 / hotspot / lidar. After step 4 also:
 select on the Quest never enters FK, and the Quest does nothing but global inputs while the PS2 has it in FK.
 
 ## Configuration
