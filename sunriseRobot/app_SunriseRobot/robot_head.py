@@ -53,16 +53,14 @@ class RobotHead:
         self.tracking_target_list = parameters['tracking_target_list']
         self.tracking_target_pos = 0
         # search for vision models in the vision model folder
-        self.vision_model_list = []
         self.vision_model_pos = 0
         vision_model_folder_path = Path(gc.GENERIC_MODEL_FOLDER_PATH)
-        # if it is present, start with the fastest model
-        counter = 0
-        for vision_model_path in vision_model_folder_path.glob('*.*'):
-            if 'yolo11s_640_480_edgetpu' in vision_model_path.name:
-                self.vision_model_pos = counter
-            self.vision_model_list.append(vision_model_path.name)
-            counter += 1
+        # .names files hold the class names of a .bin model, they are not models
+        self.vision_model_list = sorted(path.name for path in vision_model_folder_path.glob('*.*')
+                                        if path.suffix != '.names')
+        # if it is present, start with the configured model
+        if parameters['default_vision_model'] in self.vision_model_list:
+            self.vision_model_pos = self.vision_model_list.index(parameters['default_vision_model'])
         if self.verbose >= 2:
             print(f'Among vision models: {self.vision_model_list}.')
             print(f'Selecting position: {self.vision_model_pos}.')

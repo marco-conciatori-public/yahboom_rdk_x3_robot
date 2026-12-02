@@ -32,7 +32,7 @@ threads:
   task_audio_to_app:  # 50 ms loop
     warn_after: 3
     error_after: 10
-  task_vision_agent:  # one detect-and-move cycle, or 2 s idle; start-up loads the model
+  task_vision_agent:  # one detect-and-move cycle or tracking step, or 2 s idle; start-up loads the model / worker
     warn_after: 30
     error_after: 120
   task_screen:  # OLED refresh every 2 s

@@ -22,10 +22,34 @@ use_led_3_pin: True
 #think_steps_if_no_target: 1
 think_steps_if_no_target: 3
 
+# Continuous tracking, used with BPU (.bin) models: the robot keeps moving while it detects, with a new motion
+# command for every processed frame (~4-5 per second with yolov8s 640x480). The settings above (move_duration,
+# steer_threshold_1/2, angular_speed_range, think_steps_if_no_target) only apply to the stop -> look -> move
+# loop, still used by the other models (Coral .tflite, CPU .pt) or when enabled is False.
+continuous_tracking:
+  enabled: True
+  # forward speed with the target centred, as a fraction of the robot speed coefficient
+  forward_speed: 0.5
+  # the forward speed fades linearly to zero as the target moves off centre: at this distance from the centre
+  # (range [0, 1], 1 = image edge) and beyond, the robot only turns
+  turn_only_threshold: 0.6
+  # no turning while the target is this close to the centre
+  center_deadband: 0.05
+  # turning speed (rad/s) just outside the deadband and with the target at the image edge, linear in between
+  angular_speed_range: [0.3, 1.2]
+  # seconds after losing the target during which the robot keeps turning slowly (at the lowest turning speed)
+  # toward the side where it was last seen
+  lost_target_grace: 0.6
+  # turning speed (rad/s) while searching, toward the side where the target was last seen
+  search_angular_speed: 0.8
+  # stop the motors if no new detection arrives for this many seconds (model loading, a stall)
+  watchdog_timeout: 1.0
+
 video_capture_kwargs:
   pipe_id: 1
   video_index: -1
-  fps: 2
+  # 30 so continuous tracking always gets a fresh frame (the stop -> look -> move loop flushes old frames anyway)
+  fps: 30
 #    width: 1920
 #    height: 1080
   width: 640
