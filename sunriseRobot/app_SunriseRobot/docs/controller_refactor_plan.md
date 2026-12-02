@@ -2,7 +2,7 @@
 
 Split the controllers into device drivers, mode-agnostic actions and per-controller bindings, so that each
 controller can expose what its hardware actually has instead of pretending to be a PS2 gamepad.
-Status: steps 0-2 done (2026-12-02; steps 1-2 still to be tried on the robot), steps 3-4 not started.
+Status: steps 0-2 done (2026-12-02; steps 1-2 mostly tried on the robot by Marco, no problems found), steps 3-4 not started.
 
 ## Why: what is wrong today
 
