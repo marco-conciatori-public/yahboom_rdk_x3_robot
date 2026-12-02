@@ -91,6 +91,10 @@ class ControllerLoop(object):
         # themselves, the PS2 one blocks reading the device
         self.hold_watcher.poll()
 
+        # before the obstacle check, which can end the iteration early, and in every mode
+        if self.arm is not None:
+            self.arm.resend_fold()
+
         # wheels
         if self.robot_head.robot_mode == gc.MODE_USER_CONTROLLED:
             if self.lidar_is_active:
