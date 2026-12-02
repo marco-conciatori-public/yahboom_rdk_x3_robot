@@ -39,7 +39,7 @@ IGNORED_EVENTS = {
 
 
 class PS2Controller(object):
-    def __init__(self, controller_functions, controller_id: int = 0, verbose: int = 0):
+    def __init__(self, bindings, controller_id: int = 0, verbose: int = 0):
         self.verbose = verbose
 
         # controller state
@@ -48,7 +48,7 @@ class PS2Controller(object):
         self._ignore_count = 24
         self.MAX_INPUT_VALUE = 32767
 
-        self.controller_functions = controller_functions
+        self.bindings = bindings
 
         if self.verbose >= 3:
             print('Available controllers:')
@@ -64,7 +64,7 @@ class PS2Controller(object):
             self._is_connected = True
             if self.verbose >= 1:
                 print(f'Controller {self.controller_id} opened successfully')
-            self.controller_functions.connected(controller_id=self.controller_id)
+            self.bindings.connected(controller_id=self.controller_id)
         except:
             self._is_connected = False
             if self.verbose >= 1:
@@ -74,7 +74,7 @@ class PS2Controller(object):
         if self._is_connected:
             self._controller.close()
             self._is_connected = False
-            self.controller_functions.disconnected(controller_id=self.controller_id)
+            self.bindings.disconnected(controller_id=self.controller_id)
         if self.verbose >= 1:
             print(f'Controller {self.controller_id} closed successfully')
 
@@ -84,7 +84,7 @@ class PS2Controller(object):
                 print(f'{input_name}: {value:.2f}')
             else:
                 print(f'{input_name}: {value}')
-        self.controller_functions.dispatch(input_name, value)
+        self.bindings.dispatch(input_name, value)
 
     # Handles events for controller
     def event_listener(self):
@@ -113,12 +113,12 @@ class PS2Controller(object):
             self._is_connected = False
             print('Keyboard interrupt')
             print(ki)
-            self.controller_functions.disconnected(controller_id=self.controller_id)
+            self.bindings.disconnected(controller_id=self.controller_id)
             return gc.STATE_KEY_BREAK
         except Exception as e:
             self._is_connected = False
             utils.print_exception(exception=e, message='Controller disconnected due to error')
-            self.controller_functions.disconnected(controller_id=self.controller_id)
+            self.bindings.disconnected(controller_id=self.controller_id)
             return gc.STATE_DISCONNECT
 
     # reconnect controller
@@ -129,7 +129,7 @@ class PS2Controller(object):
             self._is_connected = True
             self._ignore_count = 24
             print(f'Controller with id {self.controller_id} opened successfully')
-            self.controller_functions.connected(controller_id=self.controller_id)
+            self.bindings.connected(controller_id=self.controller_id)
             return True
         except:
             self._is_connected = False

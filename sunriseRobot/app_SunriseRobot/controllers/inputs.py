@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # coding=utf-8
 """
-Logical controller inputs: the names a device driver reports to ControllerFunctions.dispatch.
+Logical controller inputs: the names a device driver reports to Bindings.dispatch.
 
 They follow a standard gamepad layout (the same idea as SDL's GameController mapping), so a driver only has to
 say which physical control is which. Value types:
@@ -31,3 +31,6 @@ BUTTON_SELECT = 'button_select'
 BUTTON_START = 'button_start'
 BUTTON_STICK_LEFT = 'button_stick_left'
 BUTTON_STICK_RIGHT = 'button_stick_right'
+
+ALL_INPUTS = frozenset(value for name, value in dict(globals()).items()
+                       if name.startswith(('STICK_', 'DPAD_', 'BUTTON_')))

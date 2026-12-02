@@ -18,7 +18,8 @@ from physical_accessories.light import Light
 from physical_accessories.headlight import Headlight
 from controllers.ps2_controller import PS2Controller
 from controllers.controller_loop import ControllerLoop
-from controllers.controller_interface import ControllerFunctions
+from controllers.adapters import HoldWatcher
+from controllers.bindings import Bindings, gamepad_layout, quest_layout
 from controllers.meta_quest_3_controller import MetaQuest3Controller
 from ros2.vr_audio_publisher import VrAudioPublisher
 from ros2.vr_audio_subscriber import VrAudioSubscriber
@@ -107,10 +108,13 @@ def main_loop(**kwargs):
         arm = None
 
     # CONTROLLER
+    # long presses: started by the controller threads, timed by the controller loop
+    hold_watcher = HoldWatcher(robot_head=robot_head)
     controller_loop_kwargs = {
         'robot_body': robot_body,
         'robot_head': robot_head,
         'arm': arm,
+        'hold_watcher': hold_watcher,
         'verbose': parameters['verbose'],
     }
     thread_controller_loop = threading.Thread(
@@ -125,6 +129,7 @@ def main_loop(**kwargs):
         'robot_head': robot_head,
         'robot_body': robot_body,
         'arm': arm,
+        'hold_watcher': hold_watcher,
         'verbose': parameters['verbose'],
     }
     thread_ps2_controller = threading.Thread(
@@ -139,6 +144,7 @@ def main_loop(**kwargs):
         'robot_head': robot_head,
         'robot_body': robot_body,
         'arm': arm,
+        'hold_watcher': hold_watcher,
         'verbose': parameters['verbose'],
     }
     thread_vr_controller = threading.Thread(
@@ -271,14 +277,16 @@ def main_loop(**kwargs):
 def task_ps2_controller(**kwargs):
     thread_health.register()
     try:
-        controller_functions = ControllerFunctions(
+        bindings = Bindings(
             robot_head=kwargs['robot_head'],
             robot_body=kwargs['robot_body'],
             arm=kwargs['arm'],
+            hold_watcher=kwargs['hold_watcher'],
+            layout=gamepad_layout,
             verbose=kwargs['verbose'],
         )
         ps2_controller = PS2Controller(
-            controller_functions=controller_functions,
+            bindings=bindings,
             controller_id=kwargs['controller_id'],
             verbose=kwargs['verbose'],
         )
@@ -301,11 +309,12 @@ def task_ps2_controller(**kwargs):
 def task_vr_controller(**kwargs):
     thread_health.register()
     try:
-        controller_functions = ControllerFunctions(
+        bindings = Bindings(
             robot_head=kwargs['robot_head'],
             robot_body=kwargs['robot_body'],
             arm=kwargs['arm'],
-            from_vr=True,
+            hold_watcher=kwargs['hold_watcher'],
+            layout=quest_layout,
             verbose=kwargs['verbose'],
         )
         meta_quest_3_controller = None
@@ -314,7 +323,7 @@ def task_vr_controller(**kwargs):
             if meta_quest_3_controller is None:
                 if kwargs['robot_head'].ros2_vr_connection_status == 'active':
                     meta_quest_3_controller = MetaQuest3Controller(
-                        controller_functions=controller_functions,
+                        bindings=bindings,
                         # differentiate this VR controller from the main one
                         controller_id=kwargs['controller_id'],
                         verbose=kwargs['verbose'],

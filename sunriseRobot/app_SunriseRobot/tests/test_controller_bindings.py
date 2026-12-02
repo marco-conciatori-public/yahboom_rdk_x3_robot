@@ -1,10 +1,11 @@
 """
 Characterization tests for the controllers: step 0 of docs/controller_refactor_plan.md.
 
-They pin down what the controller code does TODAY, input by input and mode by mode, so the refactor can
-be checked against them: steps 1 and 2 must keep every test passing, only the few helpers marked
-"ENTRY POINT" below may change. Steps 3 and 4 change behaviour on purpose; update the affected
-expectations in the same commit (tests that will change are marked "CHANGES IN STEP n").
+They pinned down what the controller code did before the refactor, input by input and mode by mode, so
+the refactor can be checked against them: steps 1 and 2 kept every expectation unchanged, only the
+fakes and the few helpers marked "ENTRY POINT" below changed. Steps 3 and 4 change behaviour on purpose;
+update the affected expectations in the same commit (tests that will change are marked "CHANGES IN STEP n").
+The section "new in step 2" tests what the bindings added, with no counterpart in the old code.
 
 Inputs use the logical gamepad vocabulary of the plan (stick_left_x, dpad_x, button_south, ...).
 
@@ -34,14 +35,14 @@ import global_constants as gc  # noqa: E402  (plain constants, no dependencies)
 # the test's own configuration, deliberately not read from configs/*.yaml so the expectations do not move
 # when a tunable is retuned on the robot
 TEST_CONFIGS = {
-    'controller_interface.yaml': {'verbose': 0, 'button_cooldown': 4},
+    'controller_bindings.yaml': {'verbose': 0, 'button_cooldown': 4, 'flick_threshold': 0.5},
     'meta_quest_3_controller.yaml': {
         'verbose': 0, 'topic_name': '/vr_controller', 'axis_deadzone': 0.02, 'trigger_threshold': 0.5,
     },
     'controller_loop.yaml': {'verbose': 0, 'loop_sleep_time': 0.02, 'min_allowed_distance': [0.2, 0.4]},
     'lidar_listener.yaml': {'verbose': 0},
 }
-BUTTON_COOLDOWN = TEST_CONFIGS['controller_interface.yaml']['button_cooldown']
+BUTTON_COOLDOWN = TEST_CONFIGS['controller_bindings.yaml']['button_cooldown']
 HOLD_TIME = 2.0  # robot_head.button_press_required_time in these tests
 
 
@@ -82,7 +83,7 @@ def _import_controllers():
     saved = {name: sys.modules.get(name) for name in stubs}
     sys.modules.update(stubs)
     try:
-        from controllers import controller_interface, controller_loop, ps2_controller, meta_quest_3_controller
+        from controllers import adapters, bindings, controller_loop, ps2_controller, meta_quest_3_controller
     finally:
         # the controller modules keep their references to the stubs; nothing else sees them
         for name, module in saved.items():
@@ -90,10 +91,10 @@ def _import_controllers():
                 sys.modules.pop(name, None)
             else:
                 sys.modules[name] = module
-    return controller_interface, controller_loop, ps2_controller, meta_quest_3_controller
+    return adapters, bindings, controller_loop, ps2_controller, meta_quest_3_controller
 
 
-controller_interface, controller_loop, ps2_controller, meta_quest_3_controller = _import_controllers()
+adapters, bindings, controller_loop, ps2_controller, meta_quest_3_controller = _import_controllers()
 
 
 # ----------------------------------------------------------------------------------------------------------
@@ -159,7 +160,7 @@ class Rig(object):
     def __init__(self, mode='W'):
         self.log = []
         self.clock = FakeClock()
-        controller_interface.time = self.clock
+        adapters.time = self.clock
         controller_loop.time = self.clock
 
         self.body = FakePart(self.log, 'body')
@@ -168,8 +169,6 @@ class Rig(object):
         self.head = FakePart(self.log, 'head', returns={'register_controller': True, 'unregister_controller': True})
         self.head.internal_light = self.light
         self.head.led_3_pin = self.led
-        self.head.one_time_check = {}
-        self.head.button_press_timestamp = {}
         self.head.button_press_required_time = HOLD_TIME
         # read by ControllerLoop only
         self.head.connected_controllers = 1
@@ -182,9 +181,9 @@ class Rig(object):
         self.arm.FOLDED_POSITION = ['folded']
         self.arm.FORWARD_POSITION = ['forward']
         self.arm.VERTICAL_POSITION = ['vertical']
-        self.arm.memorizable_button_list = []
         self.arm.is_rigid = False
 
+        self.hold_watcher = adapters.HoldWatcher(robot_head=self.head)
         self.set_mode(mode)
 
     def set_mode(self, mode):
@@ -192,8 +191,15 @@ class Rig(object):
 
     def controller(self, source='ps2'):
         # ENTRY POINT: how a controller is attached to the robot
-        return controller_interface.ControllerFunctions(
-            robot_head=self.head, robot_body=self.body, arm=self.arm, from_vr=(source == 'quest'),
+        return bindings.Bindings(
+            robot_head=self.head, robot_body=self.body, arm=self.arm, hold_watcher=self.hold_watcher,
+            layout=bindings.quest_layout if source == 'quest' else bindings.gamepad_layout,
+        )
+
+    def loop(self):
+        # ENTRY POINT: the control loop, which times the long presses
+        return controller_loop.ControllerLoop(
+            robot_body=self.body, robot_head=self.head, arm=self.arm, hold_watcher=self.hold_watcher,
         )
 
     def take_log(self):
@@ -210,7 +216,7 @@ def send(functions, input_name, value):
 
 
 def driver_inputs(log):
-    """Turns the calls a driver made on a recording ControllerFunctions into (input, value) pairs."""
+    """Turns the calls a driver made on a recording Bindings into (input, value) pairs."""
     inputs = []
     for name, args, kwargs in log:
         method = name.split('.')[1]
@@ -398,7 +404,7 @@ def test_long_press_feedback_from_control_loop():
     # the control loop turns the LED green and beeps once when a memory button has been held long enough
     rig = Rig('FK')
     functions = rig.controller()
-    loop = controller_loop.ControllerLoop(robot_body=rig.body, robot_head=rig.head, arm=rig.arm)
+    loop = rig.loop()
 
     def feedback():
         loop.update_robot_loop()
@@ -416,7 +422,7 @@ def test_long_press_feedback_from_control_loop():
 def test_no_long_press_feedback_for_select():
     rig = Rig('FK')
     functions = rig.controller()
-    loop = controller_loop.ControllerLoop(robot_body=rig.body, robot_head=rig.head, arm=rig.arm)
+    loop = rig.loop()
     send(functions, 'button_select', True)
     rig.clock.advance(HOLD_TIME)
     rig.take_log()
@@ -427,7 +433,7 @@ def test_no_long_press_feedback_for_select():
 def test_no_long_press_feedback_in_wheels():
     rig = Rig('FK')
     functions = rig.controller()
-    loop = controller_loop.ControllerLoop(robot_body=rig.body, robot_head=rig.head, arm=rig.arm)
+    loop = rig.loop()
     send(functions, 'button_east', True)
     rig.set_mode('W')
     rig.clock.advance(HOLD_TIME)
@@ -489,6 +495,73 @@ def test_connect_and_disconnect():
 
 
 # ----------------------------------------------------------------------------------------------------------
+# new in step 2: behaviour of the bindings with no counterpart in the old code
+# ----------------------------------------------------------------------------------------------------------
+
+def test_flick_fires_once_per_crossing_and_rearms_inside_threshold():
+    fired = []
+    flick = adapters.Flick(pos=lambda: fired.append('pos'), neg=lambda: fired.append('neg'), threshold=0.5)
+    for value in (0.3, 0.6, 0.9, 0.4, 0.7, -0.8, -0.9, 0.0):
+        flick.handle(value)
+    assert fired == ['pos', 'pos', 'neg']
+
+
+def test_hold_timers_are_per_controller():
+    # the old code kept one timer per button name, shared by all controllers
+    rig = Rig('FK')
+    ps2 = rig.controller('ps2')
+    quest = rig.controller('quest')
+    loop = rig.loop()
+
+    def feedback():
+        loop.update_robot_loop()
+        return [entry for entry in rig.take_log() if entry[0] in ('led.set_color', 'body.set_beep')]
+
+    send(ps2, 'button_east', True)
+    rig.clock.advance(1)
+    send(quest, 'button_east', True)
+    rig.take_log()
+    rig.clock.advance(HOLD_TIME - 1)
+    assert feedback() == [call('led.set_color', gc.GREEN), call('body.set_beep', gc.SHORT_BEEP)]
+    rig.clock.advance(1)
+    assert feedback() == [call('led.set_color', gc.GREEN), call('body.set_beep', gc.SHORT_BEEP)]
+
+
+def test_release_without_press_does_nothing():
+    rig = Rig('W')
+    functions = rig.controller()
+    send(functions, 'button_select', False)
+    assert rig.take_log() == []
+
+
+def test_unbound_override_does_not_fall_through():
+    def layout(bindings_):
+        return bindings.merge_layouts(
+            {bindings.ANY_KEY: {'button_east': adapters.Press(bindings_.robot_head.toggle_headlight)}},
+            {(gc.MODE_USER_CONTROLLED, gc.SUB_MODE_WHEELS): {'button_east': None}},
+        )
+
+    rig = Rig('W')
+    functions = bindings.Bindings(robot_head=rig.head, robot_body=rig.body, arm=rig.arm,
+                                  hold_watcher=rig.hold_watcher, layout=layout)
+    send(functions, 'button_east', True)
+    assert rig.take_log() == []
+    rig.set_mode('FK')
+    send(functions, 'button_east', True)
+    assert rig.take_log() == [call('head.toggle_headlight')]
+
+
+def test_layout_with_unknown_input_fails():
+    rig = Rig()
+    try:
+        bindings.Bindings(robot_head=rig.head, robot_body=rig.body, arm=rig.arm, hold_watcher=rig.hold_watcher,
+                          layout=lambda b: {bindings.ANY_KEY: {'button_typo': adapters.Press(print)}})
+    except AssertionError:
+        return
+    raise AssertionError('a layout naming an unknown input was accepted')
+
+
+# ----------------------------------------------------------------------------------------------------------
 # drivers: raw device input -> logical input
 # ----------------------------------------------------------------------------------------------------------
 
@@ -528,7 +601,7 @@ PS2_IGNORED_EVENTS = [
 
 def _ps2_driver(events):
     log = []
-    driver = ps2_controller.PS2Controller(controller_functions=FakePart(log, 'ps2'), controller_id=99)
+    driver = ps2_controller.PS2Controller(bindings=FakePart(log, 'ps2'), controller_id=99)  # ENTRY POINT
     # the device does not exist here, so the driver starts disconnected: plug a byte stream in instead
     driver._controller = io.BytesIO(b''.join(_ps2_event(*event) for event in events))
     driver._is_connected = True
@@ -553,7 +626,7 @@ def test_ps2_driver_ignores_events():
 
 def test_ps2_driver_read_error_disconnects():
     log = []
-    driver = ps2_controller.PS2Controller(controller_functions=FakePart(log, 'ps2'), controller_id=99)
+    driver = ps2_controller.PS2Controller(bindings=FakePart(log, 'ps2'), controller_id=99)  # ENTRY POINT
 
     class BrokenDevice(object):
         def read(self, size):
@@ -567,7 +640,7 @@ def test_ps2_driver_read_error_disconnects():
 
 def _quest_driver():
     log = []
-    driver = meta_quest_3_controller.MetaQuest3Controller(controller_functions=FakePart(log, 'quest'), controller_id=1)
+    driver = meta_quest_3_controller.MetaQuest3Controller(bindings=FakePart(log, 'quest'), controller_id=1)  # ENTRY POINT
     assert log == [call('quest.connected', controller_id=1)]
     log[:] = []
     return driver, log

@@ -2,7 +2,7 @@
 
 Split the controllers into device drivers, mode-agnostic actions and per-controller bindings, so that each
 controller can expose what its hardware actually has instead of pretending to be a PS2 gamepad.
-Status: steps 0-1 done (2026-12-02; step 1 still to be tried on the robot), steps 2-4 not started.
+Status: steps 0-2 done (2026-12-02; steps 1-2 still to be tried on the robot), steps 3-4 not started.
 
 ## Why: what is wrong today
 
@@ -52,8 +52,8 @@ only translate their hardware into PS2 input names, so they end up as passthroug
   driver declares **which inputs it actually has**, and the layout can differ per controller.
 - Analog-to-digital stays in the driver when the device's natural use is a button (Quest index/grip triggers
   reported as `button_l1/r1/l2/r2` with `trigger_threshold`, as today).
-- Connection bookkeeping (`connected` / `disconnected` → `robot_head.register/unregister_controller`) moves out
-  of `ControllerFunctions` into a small helper the drivers call directly.
+- Connection bookkeeping (`connected` / `disconnected` → `robot_head.register/unregister_controller`) stays a
+  method of the controller's `Bindings`, which the drivers already hold.
 
 ### 2. Actions (mostly already existing on `RobotHead` and `Arm`)
 
@@ -67,8 +67,9 @@ New, small:
 - **Arm memory** as a small class of its own (`ArmMemory`): `store(slot)`, `recall(slot)`, slots named by id
   (`'slot_1'`...), not by button. **One instance per controller**, created with that controller's bindings, and
   each layout decides how many slots it binds. Seeded with folded / forward / vertical as today.
-  `arm.memorizable_button_list` goes away.
-- **Gripper**: `gripper(speed)` wrapping `update_speed_fk(servo_id=5, ...)`, so bindings read as intent.
+  `arm.memorizable_button_list` goes away. (Done in step 2: `controllers/arm_memory.py`.)
+- **Gripper**: `gripper(speed)` wrapping `update_speed_fk(servo_id=5, ...)`, so bindings read as intent (a local
+  function of the gamepad layout, not an `Arm` method).
 - **Sub-mode cycling with a per-controller allowed set**: `next_sub_mode(allowed=None)`. With `allowed`, it walks
   the full sub-mode list from the current one and stops at the first allowed entry, so it also works when the
   current sub-mode is not allowed for the caller (the PS2 pad put the robot in FK, then the Quest presses
@@ -111,6 +112,9 @@ drives the wheels in wheels mode" is a fact about a layout.
   blocks on `read(8)`, so it cannot fire a time-based callback. Keep the current approach of
   `ControllerLoop` polling, but poll the `tap_or_hold` adapters' pending holds instead of
   `robot_head.button_press_timestamp` / `one_time_check` / `arm.memorizable_button_list`, which all go away.
+  Built in step 2 as `HoldWatcher` (`controllers/adapters.py`): one object made in `main_thread.py`, shared by
+  the controller threads and the loop (with a lock); a pending hold only fires while the robot is still in the
+  mode / sub-mode it was pressed in.
 
 Sketch:
 
@@ -161,10 +165,17 @@ Each step is standalone, committed on its own, and leaves the robot working.
    controller in `main_thread.py` (not covered by the tests: check PTT from the app on the robot). Both drivers
    are lookup tables now (PS2 raw event code -> input, Quest message index -> input); PS2 buttons are reported
    as bool like the Quest's. `button_rocker_left/right` renamed `button_stick_left/right`.
-2. **Bindings + adapters replace `ControllerFunctions`.** `GAMEPAD_LAYOUT` + `QUEST_OVERRIDES` reproduce today's
-   behaviour exactly (the step 0 tests must pass unchanged, after switching them to the new entry point).
-   Long-press state moves from `RobotHead` into the adapters; `ControllerLoop` polls the adapters for feedback.
-   `controller_interface.py` is deleted.
+2. **Bindings + adapters replace `ControllerFunctions`** (DONE). `controllers/bindings.py` (`Bindings`,
+   `gamepad_layout`, `quest_layout` = gamepad layout + overrides that replace `from_vr`, `merge_layouts`),
+   `controllers/adapters.py` (`Axis`, `ButtonAxis`, `Press`, `Hold`, `Cooldown`, `Flick`, `TapOrHold`,
+   `HoldWatcher`), `controllers/arm_memory.py` (`ArmMemory`). Layouts are functions building a fresh dict per
+   controller, so gesture state is per controller. All step 0 expectations pass unchanged (only fakes and
+   `ENTRY POINT` helpers changed); 5 more tests cover what is new (flick re-arming, per-controller hold timers,
+   release without press, `None` override not falling through, layout typo rejected). Long-press state moved
+   out of `RobotHead` / `Arm`; `controller_interface.py` deleted. Small differences from before, none reachable
+   in normal use: a release with no press is ignored (before: KeyError or a sub-mode change); the dpad in
+   autonomous mode fires on a change of direction (before: on every non-zero event, which the PS2 only sends on
+   changes anyway); a pending long-press feedback needs the exact same sub-mode (before: any arm sub-mode).
 3. **Cooldown keyed by action**, shared across controllers. (Behaviour change, small; update the tests.) Arm
    memory stays per controller, now explicitly (`ArmMemory` per layout).
 4. **Quest layout** with `QUEST_OVERRIDES` (mapping in *Decisions*): drop FK from its allowed sub-modes, add
@@ -173,16 +184,17 @@ Each step is standalone, committed on its own, and leaves the robot working.
 
 Verification on the robot after steps 1, 2 and 4: with both PS2 and Quest, go through wheels / FK / IK /
 autonomous vision and press every bound input; check PTT from both sources, long press feedback (LED + beep)
-on each memory slot (select has none today), and that VR still cannot toggle ROS2 / hotspot / lidar. After step 4 also:
-select on the Quest never enters FK, and the Quest does nothing but global inputs while the PS2 has it in FK.
+on each memory slot (select has none), and that VR still cannot toggle ROS2 / hotspot / lidar. After step 4
+also: select on the Quest never enters FK, and the Quest does nothing but global inputs while the PS2 has it in
+FK.
 
 ## Configuration
 
 Per the "every parameter in a config file" rule, the tunables stay in YAML with defaults:
 
-- `controller_interface.yaml` → renamed `controller_bindings.yaml`: `button_cooldown`, `hold_time` (moved from
-  `robot_head.yaml` `button_press_required_time`, which the GPIO buttons also use: keep it there and read it
-  from both, or duplicate it; decide in step 2), `flick_threshold` (new), `verbose`.
+- `controller_interface.yaml` → renamed `controller_bindings.yaml` (step 2): `button_cooldown`,
+  `flick_threshold` (new), `verbose`. The long-press time stays `button_press_required_time` in
+  `robot_head.yaml`, shared with the GPIO buttons (decided in step 2).
 - `meta_quest_3_controller.yaml`: unchanged (`axis_deadzone`, `trigger_threshold`, topic).
 
 ## Decisions

@@ -1,0 +1,8 @@
+verbose: 0
+
+# minimum time between button presses (seconds), for the toggles that have a cooldown (lidar, arm rigid)
+button_cooldown: 4
+# an axis used as two buttons (e.g. the dpad cycling targets in autonomous vision mode) fires when it goes past
+# this value, in (0, 1]
+flick_threshold: 0.5
+# the long-press time is button_press_required_time in robot_head.yaml (shared with the GPIO buttons)

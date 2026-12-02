@@ -36,21 +36,21 @@ STICKS = {
 
 
 class MetaQuest3Controller(object):
-    def __init__(self, controller_functions, controller_id: int = 1, verbose: int = 0):
+    def __init__(self, bindings, controller_id: int = 1, verbose: int = 0):
         parameters = args.import_args(yaml_path=gc.CONFIG_FOLDER_PATH + 'meta_quest_3_controller.yaml', verbose=verbose)
         self.verbose = parameters['verbose']
         self.topic_name = parameters['topic_name']
         if self.verbose >= 1:
             print(f'VR Controller topic name: {self.topic_name}')
         self.controller_id = int(controller_id)
-        self.controller_functions = controller_functions
+        self.bindings = bindings
         self._is_connected = False
 
         try:
             # Start the ROS2 listener in the background
             self.controller_listener = ThreadedVrControllerListener(topic_name=self.topic_name, verbose=self.verbose)
             self._is_connected = True
-            self.controller_functions.connected(controller_id=self.controller_id)
+            self.bindings.connected(controller_id=self.controller_id)
         except Exception as e:
             self._is_connected = False
             # print(f'Failed to initialize VR Controller {self.controller_id}:\n\t{e}')
@@ -67,7 +67,7 @@ class MetaQuest3Controller(object):
     def __del__(self):
         self._is_connected = False
         self.controller_listener.delete_listener()
-        self.controller_functions.disconnected(controller_id=self.controller_id)
+        self.bindings.disconnected(controller_id=self.controller_id)
         if self.verbose >= 1:
             print(f'VR Controller {self.controller_id} closed')
 
@@ -92,18 +92,18 @@ class MetaQuest3Controller(object):
             for index, input_name in BUTTONS.items():
                 pressed = bool(buttons[index])
                 if pressed != self._prev_buttons[index]:
-                    self.controller_functions.dispatch(input_name, pressed)
+                    self.bindings.dispatch(input_name, pressed)
                     self._prev_buttons[index] = pressed
 
             for index, input_name in TRIGGERS_AS_BUTTONS.items():
                 pressed = axes[index] > self.trigger_threshold
                 if pressed != self._prev_triggers_as_buttons[index]:
-                    self.controller_functions.dispatch(input_name, pressed)
+                    self.bindings.dispatch(input_name, pressed)
                     self._prev_triggers_as_buttons[index] = pressed
 
             for index, input_name in STICKS.items():
                 if self._check_axis_change(axes[index], self._prev_sticks[index]):
-                    self.controller_functions.dispatch(input_name, axes[index])
+                    self.bindings.dispatch(input_name, axes[index])
                     self._prev_sticks[index] = axes[index]
 
             return gc.STATE_OK

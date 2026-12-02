@@ -12,11 +12,12 @@ from ros2.lidar_listener import ThreadedLidarListener
 
 
 class ControllerLoop(object):
-    def __init__(self, robot_body, robot_head, arm, verbose: int = 0):
+    def __init__(self, robot_body, robot_head, arm, hold_watcher, verbose: int = 0):
         parameters = args.import_args(yaml_path=gc.CONFIG_FOLDER_PATH + 'controller_loop.yaml', verbose=verbose)
         self.robot_body = robot_body
         self.robot_head = robot_head
         self.arm = arm
+        self.hold_watcher = hold_watcher
         self.led_3_pin = robot_head.led_3_pin
         self.loop_sleep_time = parameters['loop_sleep_time']
         self.verbose = parameters['verbose']
@@ -86,26 +87,12 @@ class ControllerLoop(object):
             else:
                 self.stop_lidar_listener()
 
+        # long-press feedback (LED + beep) for the buttons held long enough; the controller threads cannot time it
+        # themselves, the PS2 one blocks reading the device
+        self.hold_watcher.poll()
+
         # wheels
         if self.robot_head.robot_mode == gc.MODE_USER_CONTROLLED:
-            # arm buttons
-            if (self.robot_head.robot_sub_mode == gc.SUB_MODE_ARM_FK
-                    or self.robot_head.robot_sub_mode == gc.SUB_MODE_ARM_IK):
-                # Iterate over a snapshot of the keys, not the live dict. The controller threads insert into
-                # button_press_timestamp the first time each button is pressed (ControllerFunctions
-                # .start_counting), and a dict that changes size while it is being iterated raises
-                # RuntimeError. That exception would escape update_robot_loop and task_controller_loop and
-                # kill this thread for good, leaving the robot unresponsive to the joystick until a restart.
-                for button in list(self.robot_head.button_press_timestamp):
-                    timestamp = self.robot_head.button_press_timestamp[button]
-                    if timestamp != 0:
-                        if button in self.arm.memorizable_button_list:
-                            if time.time() - timestamp >= self.robot_head.button_press_required_time:
-                                if self.robot_head.one_time_check[button]:
-                                    self.robot_head.led_3_pin.set_color(gc.GREEN)
-                                    self.robot_head.one_time_check[button] = False
-                                    self.robot_body.set_beep(gc.SHORT_BEEP)
-
             if self.lidar_is_active:
                 # get the lidar data
                 obstacles_by_sector, average_distance_by_sector = self.lidar_listener.get_obstacles_by_sector()

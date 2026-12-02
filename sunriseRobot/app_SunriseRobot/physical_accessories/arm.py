@@ -46,7 +46,6 @@ class Arm:
         # use a slower speed (higher value)
         self.arm_automated_speed = parameters['arm_automated_speed']
         self.run_time = self.arm_automated_speed[0]
-        self.memorizable_button_list = []
 
         # set the arm to rigid state and perform all necessary operations
         self.toggle_rigid()

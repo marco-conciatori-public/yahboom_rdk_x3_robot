@@ -38,8 +38,6 @@ class RobotHead:
         self.controller_id_list = []
         self.connected_controllers = 0
         self.button_press_required_time = parameters['button_press_required_time']
-        self.one_time_check = {}
-        self.button_press_timestamp = {}
 
         # autonomous mode parameters
         self.robot_mode_list = [gc.MODE_USER_CONTROLLED]
