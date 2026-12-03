@@ -51,8 +51,9 @@ continuous_tracking:
 video_capture_kwargs:
   pipe_id: 1
   video_index: -1
-  # 30 so continuous tracking always gets a fresh frame (the stop -> look -> move loop flushes old frames anyway)
-  fps: 30
+  # well above the ~4 frames per second continuous tracking uses, so it always gets a fresh one (the stop -> look ->
+  # move loop flushes old frames anyway). Lowered from 30, hoping to reduce the "dq fail need continue" log lines
+  fps: 20
 #    width: 1920
 #    height: 1080
   width: 640
