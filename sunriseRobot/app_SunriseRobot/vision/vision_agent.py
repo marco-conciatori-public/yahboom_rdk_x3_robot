@@ -374,8 +374,11 @@ class VisionAgent(object):
             if self.lidar_is_active:
                 self._update_target_distance()
                 if self.target_distance <= self.target_reached_distance:
+                    # something is close ahead: never drive into it, but it is the target only if the target is
+                    # ahead too (otherwise keep turning toward the target)
                     speed_x = 0
-                    state = TARGET_REACHED
+                    if abs(x) <= settings['reached_threshold']:
+                        state = TARGET_REACHED
             return speed_x, speed_z, state
         if self._last_seen_time is not None and now - self._last_seen_time < settings['lost_target_grace']:
             # just lost (often it left the frame on the side the robot was turning to): keep turning slowly that way

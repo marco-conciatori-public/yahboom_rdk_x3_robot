@@ -33,6 +33,9 @@ continuous_tracking:
   # the forward speed fades linearly to zero as the target moves off centre: at this distance from the centre
   # (range [0, 1], 1 = image edge) and beyond, the robot only turns
   turn_only_threshold: 0.6
+  # the target counts as reached only when it is this close to the centre (and within target_reached_distance):
+  # the lidar measures what is straight ahead, which is something else when the target is off to the side
+  reached_threshold: 0.25
   # no turning while the target is this close to the centre
   center_deadband: 0.05
   # turning speed (rad/s) just outside the deadband and with the target at the image edge, linear in between
