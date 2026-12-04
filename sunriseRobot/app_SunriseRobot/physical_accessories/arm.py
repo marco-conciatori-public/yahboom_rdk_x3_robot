@@ -66,6 +66,9 @@ class Arm:
         }
         self.ik_tracking_leash = resolved_rate_ik['tracking_leash']
         self.ik_tracking_gain = resolved_rate_ik['tracking_gain']
+        # how the voice commands' relative moves are solved with the same resolved-rate control (see
+        # set_gripper_position and ArmKinematics.move_to_point)
+        self.voice_move_params = dict(parameters['voice_move'])
         # Analytical inverse/forward kinematics tailored to this exact arm. Replaces the previous generic
         # ikpy numerical optimiser (which searched iteratively on every call and made IK mode laggy); the
         # geometry is read from the same urdf/arm.urdf ikpy used. See arm_kinematics.py.
@@ -144,10 +147,14 @@ class Arm:
             new_max=self.arm_automated_speed[0],
         )
         self.gripper_pos = gripper_pos
+        # resolved-rate, like the joystick in IK mode, not inverse_kinematics: that one holds the gripper pitch, which
+        # from the folded pose jammed the wrist at its limit and left it bent at 90 degrees
         self.desired_angle_list[:4] = self.clamp_angle_list(
-            angle_list=self.kinematics.inverse_kinematics(
+            angle_list=self.kinematics.move_to_point(
+                servo_angles=self.desired_angle_list[:4],
                 target=self.gripper_pos,
-                current_angles=self.desired_angle_list[:4],
+                **self.voice_move_params,
+                **self.resolved_rate_params,
             ),
             default_value=90,
         )

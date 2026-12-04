@@ -20,6 +20,16 @@ resolved_rate_ik:
   tracking_leash: 0.01          # max distance (m) the steered target may lead the actual gripper point
   tracking_gain: 8.0            # how hard the gripper is pulled back onto the commanded path
 
+# Voice commands that move the gripper point (move_arm) are solved with the same resolved-rate control, run step by
+# step to the target before the arm moves (ArmKinematics.move_to_point). The joint tunables above apply too.
+voice_move:
+  dt: 0.02                      # simulated time per step (s)
+  gain: 5.0                     # velocity per metre of remaining distance (1/s)
+  max_speed: 0.3                # cap on the simulated gripper speed (m/s), keeps each step small
+  tolerance: 0.002              # stop when the gripper point is this close to the target (m)
+  max_steps: 600                # steps with the pull toward mid-range (limit_avoidance_gain)
+  refine_steps: 150             # last steps without it, to close the centimetre it leaves
+
 # This is used when setting an arbitrary position for the arm. Allowed range is [0, 2000], with 0 beeing the maximum
 # speed and 2000 being the minimum speed. This range is used to convert the current robot speed to the arm speed.
 # arm_automated_speed=0 is too fast, so the maximum allowed is higher (which mean a lower speed)

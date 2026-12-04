@@ -71,6 +71,7 @@ def make_arm():
     arm._last_command = None
     arm._resend_times = ()
     arm.get_gripper_position = lambda: [0, 0, 0]
+    arm.voice_move_params, arm.resolved_rate_params = {}, {}
     clock = arm_module.time = FakeClock()
     return arm, clock
 
@@ -133,7 +134,7 @@ def test_voice_command_in_wheels_is_sent_and_repeated():
 
 def test_voice_move_arm_in_wheels_is_sent():
     arm, clock = make_arm()
-    arm.kinematics = types.SimpleNamespace(inverse_kinematics=lambda target, current_angles: [1, 2, 3, 4])
+    arm.kinematics = types.SimpleNamespace(move_to_point=lambda servo_angles, target, **params: [1, 2, 3, 4])
     voice(arm).move_arm(x_axis=1, z_axis=0.5)
     assert arm.gripper_pos == [-0.2, 0, 0.1]
     assert arm.robot_body.take() == [([1, 2, 3, 4, 50, 30], 1000)]

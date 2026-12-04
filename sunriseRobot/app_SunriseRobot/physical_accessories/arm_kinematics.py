@@ -30,7 +30,8 @@ class ArmKinematics:
 
     Redundancy: four joints positioning a 3D point leaves one extra degree of freedom, the gripper's pitch
     (tilt). inverse_kinematics() resolves it by HOLDING the current gripper pitch, which suits one-shot
-    absolute moves (e.g. driving to a detected object). For live joystick teleop, resolved_rate() instead
+    absolute moves (e.g. driving to a detected object). For live joystick teleop, and through move_to_point()
+    for the voice commands' relative moves, resolved_rate() instead
     spreads the commanded motion across all four joints through the Jacobian and lets the pitch float, so the
     arm re-poses itself (flattens out, lifts the elbow) to keep following the stick. Holding the pitch
     rigidly traps the arm at full extension, where it jams a joint against its limit instead of rearranging.
@@ -198,6 +199,34 @@ class ArmKinematics:
         q_dot = q_dot + null_space_projector @ (-limit_avoidance_gain * q)
         q = np.clip(q + q_dot * dt, self._Q_MIN, self._Q_MAX)
         return [math.degrees(q[i]) + 90 for i in range(4)]
+
+    def move_to_point(self, servo_angles, target, dt: float, gain: float, max_speed: float, tolerance: float,
+                      max_steps: int, refine_steps: int, **resolved_rate_params) -> list:
+        """
+        Servo angles (degrees) for motors 0..3 that put the gripper point at target = (x, y, z), reached by
+        running resolved_rate() step by step from servo_angles, all at once (nothing moves meanwhile). For the
+        one-shot relative moves of the voice commands.
+
+        Unlike inverse_kinematics, the gripper pitch floats: the arm re-poses itself as the joystick would make
+        it, with the joints pulled toward mid-range, instead of holding a pitch that can jam the wrist at its
+        limit (raising the folded arm used to leave the wrist bent at 90 degrees). The pull toward mid-range
+        leaves the gripper a centimetre or so short, so the last refine_steps run without it. An unreachable
+        target ends at the closest pose. Stops early once within tolerance (metres).
+        """
+        angles = list(servo_angles[:4])
+        target = np.asarray(target, dtype=float)
+        refine_params = dict(resolved_rate_params, limit_avoidance_gain=0.0)
+        for step in range(max_steps + refine_steps):
+            error = target - np.array(self.forward_kinematics(angles))
+            if float(np.linalg.norm(error)) < tolerance:
+                break
+            velocity = gain * error
+            speed = float(np.linalg.norm(velocity))
+            if speed > max_speed:
+                velocity *= max_speed / speed
+            params = resolved_rate_params if step < max_steps else refine_params
+            angles = self.resolved_rate(angles, velocity, dt, **params)
+        return angles
 
     def _jacobian(self, joint_angles, eps: float = 1e-6):
         # Numeric central-difference Jacobian (3x4) of the gripper point w.r.t. the four joint rotations.
