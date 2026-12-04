@@ -32,7 +32,7 @@ sys.path.insert(0, str(APP_FOLDER))
 from robot_link import panel  # noqa: E402
 from robot_link import protocol  # noqa: E402
 from robot_link import config  # noqa: E402
-from robot_link.common import print_exception  # noqa: E402
+from robot_link.common import print_exception, root_disk_errors  # noqa: E402
 
 CONFIG_PATH = APP_FOLDER / 'configs' / 'supervisor.yaml'
 
@@ -90,6 +90,7 @@ class SystemReader:
             'load_average': read(lambda: [round(value, 2) for value in os.getloadavg()]),
             'ram': read(self._ram),
             'disk': read(self._disk),
+            'disk_errors': read(root_disk_errors),
             'temperature_c': read(self._temperature),
             'ips': read(self._ips),
             'tailscale': read(self._tailscale_status),
