@@ -51,6 +51,9 @@ class ArmKinematics:
     _Q_MIN = -math.pi / 2
     _Q_MAX = math.pi / 2
 
+    # move_to_point: a step that changes no joint by more than this (degrees) means the solver has settled
+    _SETTLED_DEGREES = 0.001
+
     def __init__(self, urdf_path: str = None, verbose: int = 0):
         self.verbose = verbose
         geometry = self._read_geometry(urdf_path or (gc.URDF_FOLDER_PATH + 'arm.urdf'))
@@ -211,21 +214,26 @@ class ArmKinematics:
         it, with the joints pulled toward mid-range, instead of holding a pitch that can jam the wrist at its
         limit (raising the folded arm used to leave the wrist bent at 90 degrees). The pull toward mid-range
         leaves the gripper a centimetre or so short, so the last refine_steps run without it. An unreachable
-        target ends at the closest pose. Stops early once within tolerance (metres).
+        target ends at the closest pose. Stops early once within tolerance (metres), and a phase ends early once
+        the joints stop moving (an unreachable target otherwise ran all the steps: about 1 s on the RDK X3).
         """
         angles = list(servo_angles[:4])
         target = np.asarray(target, dtype=float)
         refine_params = dict(resolved_rate_params, limit_avoidance_gain=0.0)
-        for step in range(max_steps + refine_steps):
-            error = target - np.array(self.forward_kinematics(angles))
-            if float(np.linalg.norm(error)) < tolerance:
-                break
-            velocity = gain * error
-            speed = float(np.linalg.norm(velocity))
-            if speed > max_speed:
-                velocity *= max_speed / speed
-            params = resolved_rate_params if step < max_steps else refine_params
-            angles = self.resolved_rate(angles, velocity, dt, **params)
+        for params, steps in ((resolved_rate_params, max_steps), (refine_params, refine_steps)):
+            for _ in range(steps):
+                error = target - np.array(self.forward_kinematics(angles))
+                if float(np.linalg.norm(error)) < tolerance:
+                    return angles
+                velocity = gain * error
+                speed = float(np.linalg.norm(velocity))
+                if speed > max_speed:
+                    velocity *= max_speed / speed
+                new_angles = self.resolved_rate(angles, velocity, dt, **params)
+                settled = max(abs(new - old) for new, old in zip(new_angles, angles)) < self._SETTLED_DEGREES
+                angles = new_angles
+                if settled:
+                    break
         return angles
 
     def _jacobian(self, joint_angles, eps: float = 1e-6):
