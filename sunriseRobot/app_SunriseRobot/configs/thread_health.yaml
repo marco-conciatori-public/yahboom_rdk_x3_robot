@@ -44,9 +44,9 @@ threads:
   task_ps2_controller:  # blocks on the joystick until an input arrives
     warn_after: null
     error_after: null
-  task_robot_buttons:  # polls the two buttons every 20 ms
-    warn_after: 3
-    error_after: 10
+  task_robot_buttons:  # polls the buttons every 20 ms, but runs their actions itself: starting the hotspot takes ~8 s
+    warn_after: 15
+    error_after: 60
   ethernet_server:  # blocks in accept()
     warn_after: null
     error_after: null
