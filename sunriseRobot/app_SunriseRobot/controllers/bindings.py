@@ -20,7 +20,7 @@ import args
 import global_constants as gc
 from controllers import inputs
 from controllers.arm_memory import ArmMemory
-from controllers.adapters import Axis, ButtonAxis, Press, Hold, Cooldown, Flick, TapOrHold
+from controllers.adapters import Axis, ButtonAxis, Press, Hold, Cooldown, Flick, TapOrHold, Chord
 
 ANY = '*'
 ANY_KEY = (ANY, ANY)  # bindings active in every mode and sub-mode
@@ -174,12 +174,15 @@ def quest_layout(bindings) -> dict:
 
 def robot_buttons_layout(bindings) -> dict:
     """The two push buttons on the robot's body (gpio/robot_buttons.py). A layout of their own: they have nothing in
-    common with a gamepad. Same in every mode; a long press gets the LED + beep feedback once it is long enough."""
+    common with a gamepad. Same in every mode; a long press gets the LED + beep feedback once it is long enough.
+    Both held together is the shutdown gesture, handled by the supervisor (it powers the robot off after a few
+    seconds, even with the main app down): here it only turns the LED red, and neither button does its own action."""
     head = bindings.robot_head
     led = bindings.led_3_pin
+    both = Chord(on_chord=partial(led.set_color, gc.RED))
 
-    def button(tap, hold) -> TapOrHold:
-        return TapOrHold(
+    def button(tap, hold):
+        return both.member(TapOrHold(
             tap=tap,
             hold=hold,
             hold_time=bindings.hold_time,
@@ -187,7 +190,7 @@ def robot_buttons_layout(bindings) -> dict:
             on_release=partial(led.set_color, gc.POWER_OFF),
             hold_watcher=bindings.hold_watcher,
             on_hold_reached=bindings.long_press_feedback,
-        )
+        ))
 
     return {
         ANY_KEY: {

@@ -18,6 +18,7 @@ import os
 import signal
 import threading
 import traceback
+import subprocess
 
 _cleanups = []
 _lock = threading.Lock()
@@ -34,6 +35,17 @@ def register(name: str, callback) -> None:
 
 def is_stopping() -> bool:
     return _stopping.is_set()
+
+
+def system_is_going_down() -> bool:
+    """True while the whole system shuts down or reboots (not for a stop / restart of the app alone)."""
+    try:
+        # prints "stopping" (and exits non-zero) once poweroff / reboot has begun
+        completed = subprocess.run(['systemctl', 'is-system-running'], stdout=subprocess.PIPE,
+                                   stderr=subprocess.DEVNULL, timeout=3, universal_newlines=True)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return completed.stdout.strip() == 'stopping'
 
 
 def run_cleanups() -> None:

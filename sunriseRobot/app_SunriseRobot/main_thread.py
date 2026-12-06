@@ -79,18 +79,31 @@ def main_loop(**kwargs):
     if headlight is not None:
         app_shutdown.register('headlight', headlight.turn_off)
 
-    def stop_motors():
-        # the target speed too, or the controller loop would resend the old one within 20 ms
-        robot_head.set_movement(speed_x=0, speed_y=0, speed_z=0)
-        robot_body.set_car_motion(v_x=0, v_y=0, v_z=0)
-    app_shutdown.register('motors', stop_motors)
-
     # ARM
     try:
         arm = Arm(robot_head=robot_head, robot_body=robot_body, verbose=parameters['verbose'])
     except Exception as e:
         utils.print_exception(exception=e, message='Arm error')
         arm = None
+
+    def power_off_cleanup():
+        # only when the whole robot is going down (shutdown from the panel or the body buttons, poweroff, reboot),
+        # not on a restart of the app: the beep says it is shutting down, and the arm is folded so it does not
+        # drop when the battery is switched off and the servos let go
+        if not app_shutdown.system_is_going_down():
+            return
+        print('\tSystem going down: beep and fold the arm', flush=True)
+        robot_body.set_beep(gc.LONG_BEEP)
+        if arm is not None:
+            arm.fold_and_wait()
+    app_shutdown.register('power-off', power_off_cleanup)
+
+    def stop_motors():
+        # the target speed too, or the controller loop would resend the old one within 20 ms
+        robot_head.set_movement(speed_x=0, speed_y=0, speed_z=0)
+        robot_body.set_car_motion(v_x=0, v_y=0, v_z=0)
+    # registered after power-off, so it runs before it: the wheels stop at once, not after the arm has folded
+    app_shutdown.register('motors', stop_motors)
 
     # CONTROLLER
     # long presses: started by the controller threads, timed by the controller loop

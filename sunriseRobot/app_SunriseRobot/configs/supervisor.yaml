@@ -25,5 +25,16 @@ tailscale_interval: 15
 log_lines_default: 50
 log_lines_max: 500
 
-# reboot / shutdown start this many seconds after the result is sent, so the panel still receives it
+# reboot / shutdown start this many seconds after the result is sent, so the panel (and, for a shutdown, the
+# power-off notice to the Jetson) still gets through
 power_action_delay: 1.0
+
+# Holding the two buttons on the robot's body together for shutdown_hold_time seconds shuts the whole robot down
+# (RDK X3 and Jetson), like Shut down on the panel. BOARD pin numbers, the same pins as BLUE_CABLE_01 and
+# RED_CABLE_02 in global_constants.py; [] turns it off. The main app reads the same pins for the buttons' own
+# actions and does nothing when both are down together.
+shutdown_button_pins: [16, 18]
+shutdown_hold_time: 5.0
+shutdown_button_poll_interval: 0.05 # seconds
+# a release shorter than this (contact bounce, a finger slipping) does not restart the count (seconds)
+shutdown_button_release_tolerance: 0.15

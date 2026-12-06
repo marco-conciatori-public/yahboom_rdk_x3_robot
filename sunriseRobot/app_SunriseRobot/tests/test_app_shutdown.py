@@ -81,6 +81,39 @@ def test_install_handles_sigterm_and_sigint():
 
 
 # ----------------------------------------------------------------------------------------------------------
+# system_is_going_down: decides whether the power-off cleanup (beep, arm folded) runs
+# ----------------------------------------------------------------------------------------------------------
+
+class _Completed(object):
+    def __init__(self, stdout):
+        self.stdout = stdout
+
+
+def _system_is_going_down(stdout=None, error=None):
+    """system_is_going_down() with systemctl replaced: it prints stdout, or fails with error."""
+    def fake_run(command, **kwargs):
+        assert command == ['systemctl', 'is-system-running']
+        if error is not None:
+            raise error
+        return _Completed(stdout)
+    real_run = app_shutdown.subprocess.run
+    app_shutdown.subprocess.run = fake_run
+    try:
+        return app_shutdown.system_is_going_down()
+    finally:
+        app_shutdown.subprocess.run = real_run
+
+
+def test_system_going_down_only_while_stopping():
+    for state, expected in (('stopping\n', True), ('running\n', False), ('degraded\n', False)):
+        assert _system_is_going_down(stdout=state) is expected, state
+
+
+def test_system_going_down_false_without_systemctl():
+    assert _system_is_going_down(error=FileNotFoundError('systemctl')) is False
+
+
+# ----------------------------------------------------------------------------------------------------------
 
 def _run_all():
     tests = [value for name, value in sorted(globals().items())

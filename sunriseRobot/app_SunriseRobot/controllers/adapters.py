@@ -172,6 +172,64 @@ class TapOrHold(object):
             else:
                 self.tap()
 
+    def cancel(self) -> None:
+        """Forget the press in progress: its release will run on_release only, neither tap() nor hold()."""
+        if self.hold_watcher is not None:
+            self.hold_watcher.cancel(key=self)
+        self._pressed_at = None
+
+
+class Chord(object):
+    """Buttons that each do their own thing alone, and nothing of their own when held together.
+
+    Wrap each button's TapOrHold with member(). While one member is held, a press of another starts the chord:
+    the press in progress is cancelled (no tap, no hold, no long-press feedback), the new press is not passed on,
+    and on_chord() runs. Releases are always passed on, so on_release still runs. The chord ends when every
+    member is released. Used by the robot's body buttons, whose chord is the shutdown gesture: the supervisor
+    watches the same pins and powers the robot off (supervisor/supervisor.py, ShutdownButtons).
+    """
+
+    def __init__(self, on_chord=None):
+        self.on_chord = on_chord
+        self._members = []
+        self._active = False
+
+    def member(self, adapter: TapOrHold) -> 'ChordMember':
+        member = ChordMember(self, adapter)
+        self._members.append(member)
+        return member
+
+    def handle(self, member: 'ChordMember', value) -> None:
+        if value:
+            others_held = [other for other in self._members if other is not member and other.pressed]
+            member.pressed = True
+            if not others_held and not self._active:
+                member.adapter.handle(True)
+                return
+            if not self._active:
+                self._active = True
+                for other in others_held:
+                    other.adapter.cancel()
+                if self.on_chord is not None:
+                    self.on_chord()
+        else:
+            member.pressed = False
+            member.adapter.handle(False)
+            if not any(other.pressed for other in self._members):
+                self._active = False
+
+
+class ChordMember(object):
+    """One button of a Chord, used as its adapter in a layout."""
+
+    def __init__(self, chord: Chord, adapter: TapOrHold):
+        self.chord = chord
+        self.adapter = adapter
+        self.pressed = False
+
+    def handle(self, value) -> None:
+        self.chord.handle(self, value)
+
 
 class HoldWatcher(object):
     """Runs the on_reached callback of a held button once its hold time has passed.

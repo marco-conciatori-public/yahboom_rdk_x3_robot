@@ -16,6 +16,9 @@ polling keeps the thread visibly alive for thread_health.
 
 The pins read 1 when released (pulled up on the board: Hobot.GPIO ignores pull_up_down for inputs) and 0 while
 the button connects them to ground.
+
+The supervisor reads the same two pins on its own, for the shutdown gesture (both held together, see
+supervisor/supervisor.py), so this driver must never unexport them while the app runs.
 """
 import time
 import warnings
@@ -85,7 +88,11 @@ class RobotButtons(object):
             GPIO.setmode(GPIO.BOARD)
         self._debounced = {}
         for pin in self.buttons:
-            GPIO.setup(pin, GPIO.IN)
+            # the supervisor reads the same pins (shutdown gesture) and may have exported them first: harmless,
+            # so not worth Hobot.GPIO's "has been exported before" warning at every start
+            with warnings.catch_warnings():
+                warnings.filterwarnings('ignore', message='This channel.*has been exported before')
+                GPIO.setup(pin, GPIO.IN)
             # start from the current level: a button held while the app starts is not a press
             self._debounced[pin] = DebouncedButton(self.debounce_time, repress_lockout=self.repress_lockout,
                                                    pressed=self._is_pressed(pin))

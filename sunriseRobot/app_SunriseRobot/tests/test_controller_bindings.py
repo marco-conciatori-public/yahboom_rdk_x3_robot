@@ -764,6 +764,48 @@ def test_robot_buttons_do_not_answer_gamepad_inputs():
     assert rig.take_log() == []
 
 
+BUTTON_ACTION_CALLS = {name for actions in ROBOT_BUTTON_ACTIONS.values() for name in actions}
+
+
+def test_robot_buttons_both_together_do_nothing_of_their_own():
+    # both held is the shutdown gesture (timed by the supervisor): here only the LED turns red
+    for first, second in (('button_robot_blue', 'button_robot_red'), ('button_robot_red', 'button_robot_blue')):
+        rig = Rig('W')
+        buttons = rig.controller('robot_buttons')
+        loop = rig.loop()
+        send(buttons, first, True)
+        rig.clock.advance(0.5)
+        send(buttons, second, True)
+        assert rig.take_log() == [call('led.set_color', gc.ORANGE), call('led.set_color', gc.RED)]
+        # held well past the long-press time: no long-press feedback (beep), and no action on release
+        rig.clock.advance(HOLD_TIME * 3)
+        loop.update_robot_loop()
+        send(buttons, first, False)
+        send(buttons, second, False)
+        log = rig.take_log()
+        assert [entry for entry in log if entry[0] in ('body.set_beep', 'led.set_color')] == [
+            call('led.set_color', gc.POWER_OFF), call('led.set_color', gc.POWER_OFF)], (first, log)
+        assert not [entry for entry in log if entry[0] in BUTTON_ACTION_CALLS], (first, log)
+
+
+def test_robot_buttons_chord_lasts_until_both_are_released():
+    rig = Rig('W')
+    buttons = rig.controller('robot_buttons')
+    send(buttons, 'button_robot_blue', True)
+    send(buttons, 'button_robot_red', True)
+    # one released and pressed again while the other is still held: still the chord
+    send(buttons, 'button_robot_red', False)
+    send(buttons, 'button_robot_red', True)
+    send(buttons, 'button_robot_red', False)
+    send(buttons, 'button_robot_blue', False)
+    assert not [entry for entry in rig.take_log() if entry[0] in BUTTON_ACTION_CALLS]
+    # afterwards each button works on its own again
+    rig.clock.advance(1)
+    send(buttons, 'button_robot_red', True)
+    send(buttons, 'button_robot_red', False)
+    assert rig.take_log()[-1] == call('head.next_mode')
+
+
 BLUE_PIN, RED_PIN = 16, 18
 
 

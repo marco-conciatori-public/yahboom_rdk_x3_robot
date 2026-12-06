@@ -159,6 +159,11 @@ Each step is useful on its own, in this order.
   desktop session (autostart entry or systemd user unit), and before the screen is attached it would cover
   the VNC desktop. The Jetson shutdown (`systemctl poweroff`, no sudo) relies on polkit allowing the active
   session's user, so it is untested until the panel runs inside that session.
+- Shutdown of the whole robot (2026-12-06): Shut down no longer only powers off the RDK X3. The supervisor's
+  `power_off()` sends `MSG_POWER_OFF` to every client, then powers off the RDK X3; the panel and the Jetson main
+  app (`power_off_with_rdk_x3`, it runs in the desktop session) power the Jetson off on that message. The same
+  `power_off()` runs when the two body buttons are held together for 5 s (supervisor `ShutdownButtons`), so it
+  works without the panel and with the main app down. On the way down the main app beeps and folds the arm.
 
 ### 6. Hardware (screen bought) - do this as soon as it arrives
 - Plug into the Jetson: does it show the 720x1280 mode from the screen's EDID (`xrandr` under the desktop)?

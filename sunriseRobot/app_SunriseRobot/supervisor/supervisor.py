@@ -5,6 +5,11 @@ A small separate service (robot_supervisor.service) that knows nothing about the
 when the main app has crashed or hangs: it reports system stats and runs the recovery actions (restart the main
 app, show its log, reboot, shut down). It imports nothing from the main app, only robot_link (and psutil).
 
+It also owns the shutdown of the whole robot, so it works with the main app down: asked by the panel or by the
+two buttons on the robot's body held together (see ShutdownButtons), power_off() tells every connected client
+(MSG_POWER_OFF: the Jetson programs power the Jetson off) and then powers the RDK X3 off. On the way down the main
+app folds the arm and beeps (main_thread.py, power-off cleanup).
+
 The panel connects here over the wired link. Per connection a sender thread pushes a system status every
 status_interval seconds (also the heartbeat) and the command results; a receiver thread reads commands. Every
 command is quick (systemctl --no-block, journalctl), so they run right on the receiver thread.
@@ -35,6 +40,7 @@ from robot_link import config  # noqa: E402
 from robot_link.common import print_exception, root_disk_errors  # noqa: E402
 
 CONFIG_PATH = APP_FOLDER / 'configs' / 'supervisor.yaml'
+SYSFS_GPIO = '/sys/class/gpio'
 
 # dead-peer detection, as in ethernet_connection/panel_server.py
 _KEEPALIVE_OPTIONS = (('TCP_KEEPIDLE', 5), ('TCP_KEEPINTVL', 2), ('TCP_KEEPCNT', 3), ('TCP_USER_TIMEOUT', 10000))
@@ -178,7 +184,7 @@ class Connection:
         self.connection = connection
         self.address = address
         self.number = number
-        self.results = queue.Queue()
+        self.outbox = queue.Queue()  # (message name, args): command results, power-off notice
         self._closed = threading.Event()
         self._seq = 0
 
@@ -202,16 +208,21 @@ class Connection:
         if self.supervisor.verbose >= 1:
             print(f'Panel {self.address} disconnected.')
 
+    def post(self, name: str, message_args: dict) -> None:
+        """Queue a message for the sender thread (the only one writing to the socket)."""
+        self.outbox.put((name, message_args))
+
     def post_result(self, command_id, command, ok: bool, error: str = None, data=None) -> None:
-        self.results.put({'id': command_id, 'command': command, 'ok': ok, 'error': error, 'data': data})
+        self.post(panel.MSG_COMMAND_RESULT, {'id': command_id, 'command': command, 'ok': ok, 'error': error,
+                                             'data': data})
 
     def sender(self) -> None:
         next_status = time.monotonic()
         try:
             while not self._closed.is_set():
                 try:
-                    result = self.results.get(timeout=max(0.0, next_status - time.monotonic()))
-                    protocol.send_command(self.connection, panel.MSG_COMMAND_RESULT, result)
+                    name, message_args = self.outbox.get(timeout=max(0.0, next_status - time.monotonic()))
+                    protocol.send_command(self.connection, name, message_args)
                     continue
                 except queue.Empty:
                     pass
@@ -256,13 +267,21 @@ class Supervisor:
         self.log_lines_default = parameters['log_lines_default']
         self.log_lines_max = parameters['log_lines_max']
         self.power_action_delay = parameters['power_action_delay']
+        self.shutdown_buttons_parameters = {
+            'board_pins': parameters['shutdown_button_pins'],
+            'hold_time': parameters['shutdown_hold_time'],
+            'poll_interval': parameters['shutdown_button_poll_interval'],
+            'release_tolerance': parameters['shutdown_button_release_tolerance'],
+        }
         self.reader = SystemReader(parameters)
         self.connections = []
+        self._power_off_lock = threading.Lock()
+        self._powering_off = False
         self._handlers = {
             panel.SUP_CMD_RESTART_MAIN_APP: self._restart_main_app,
             panel.SUP_CMD_GET_LOG: self._get_log,
-            panel.SUP_CMD_REBOOT: lambda command_args: self._power_action(['systemctl', 'reboot'], command_args),
-            panel.SUP_CMD_SHUTDOWN: lambda command_args: self._power_action(['systemctl', 'poweroff'], command_args),
+            panel.SUP_CMD_REBOOT: self._reboot,
+            panel.SUP_CMD_SHUTDOWN: self._shutdown,
         }
         missing = set(panel.SUPERVISOR_COMMANDS) - set(self._handlers)
         assert not missing, f'supervisor commands without a handler: {sorted(missing)}'
@@ -285,6 +304,13 @@ class Supervisor:
                     print(f'Supervisor could not bind {self.host}:{self.port} ({e}). '
                           f'Retrying in {self.retry_interval}s...')
                 time.sleep(self.retry_interval)
+
+    def start_shutdown_buttons(self) -> None:
+        if not self.shutdown_buttons_parameters['board_pins']:
+            return
+        buttons = ShutdownButtons(on_held=lambda: self.power_off(reason=panel.POWER_OFF_REASON_BUTTONS),
+                                  verbose=self.verbose, **self.shutdown_buttons_parameters)
+        threading.Thread(target=buttons.run, name='shutdown_buttons', daemon=True).start()
 
     def serve_forever(self) -> None:
         server_socket = self._listen()
@@ -334,15 +360,171 @@ class Supervisor:
                       timeout=10)
         return {'lines': output.splitlines()}
 
-    def _power_action(self, command: list, command_args: dict):
+    @staticmethod
+    def _check_confirmed(command_args: dict) -> None:
         if command_args.get('confirm') is not True:
             raise PermissionError('needs "confirm": true')
-        # delayed, so the result still reaches the panel before the network goes down
+
+    def _run_later(self, command: list) -> None:
+        # delayed, so the last messages still reach the clients before the network goes down
         timer = threading.Timer(self.power_action_delay, lambda: subprocess.Popen(command))
         timer.daemon = True
         timer.start()
+
+    def _reboot(self, command_args: dict):
+        self._check_confirmed(command_args)
+        self._run_later(['systemctl', 'reboot'])
         return None
+
+    def _shutdown(self, command_args: dict):
+        self._check_confirmed(command_args)
+        self.power_off(reason=panel.POWER_OFF_REASON_PANEL)
+        return None
+
+    def power_off(self, reason: str) -> None:
+        """Shut the whole robot down: tell every client (the Jetson programs power the Jetson off on MSG_POWER_OFF),
+        then power the RDK X3 off. Only the first call does anything."""
+        with self._power_off_lock:
+            if self._powering_off:
+                return
+            self._powering_off = True
+        connections = [connection for connection in self.connections if not connection.is_closed]
+        print(f'Powering off (asked by: {reason}): telling {len(connections)} client(s), RDK X3 poweroff in '
+              f'{self.power_action_delay} s')
+        for connection in connections:
+            connection.post(panel.MSG_POWER_OFF, {'reason': reason})
+        self._run_later(['systemctl', 'poweroff'])
+
+
+class ButtonChordTimer:
+    """Decides when the buttons have been held together long enough. Fed one sample at a time (all pressed or not).
+
+    update() returns True once, when all the buttons have been pressed together for hold_time; again only after a
+    full release. A release shorter than release_tolerance (contact bounce, a finger slipping) does not restart
+    the count.
+    """
+
+    def __init__(self, hold_time: float, release_tolerance: float):
+        self.hold_time = hold_time
+        self.release_tolerance = release_tolerance
+        self._held_since = None
+        self._released_since = None
+        self._fired = False
+
+    def update(self, all_pressed: bool, now: float) -> bool:
+        if all_pressed:
+            self._released_since = None
+            if self._held_since is None:
+                self._held_since = now
+            if not self._fired and now - self._held_since >= self.hold_time:
+                self._fired = True
+                return True
+            return False
+        if self._held_since is None:
+            return False
+        if self._released_since is None:
+            self._released_since = now
+        if now - self._released_since >= self.release_tolerance:
+            self._held_since = None
+            self._released_since = None
+            self._fired = False
+        return False
+
+
+class SysfsInputPins:
+    """Reads input pins through sysfs, next to the main app, which reads the same pins with Hobot.GPIO (also sysfs).
+
+    Two processes can read one exported pin. This class exports a pin only if nobody has (the supervisor may start
+    first at boot; the main app then just reuses it) and never unexports one, which would take it away from the main
+    app. If the main app unexports it, the next reading fails and the pin is exported again.
+    The pins read 0 while their button is pressed (pulled up on the board, the button connects them to ground).
+    """
+
+    EXPORT_TIMEOUT = 1.0  # seconds for a pin's files to appear after the export
+
+    def __init__(self, board_pins: list):
+        # robot only: the BOARD pin -> sysfs gpio number table of this board model
+        from Hobot.GPIO import gpio_pin_data
+        _, all_pin_data = gpio_pin_data.get_all_pin_data()
+        self.gpio_ids = [str(all_pin_data['BOARD'][pin].gpio_id) for pin in board_pins]
+        for gpio_id in self.gpio_ids:
+            self._ensure_exported(gpio_id)
+
+    @staticmethod
+    def _ensure_exported(gpio_id: str) -> None:
+        folder = os.path.join(SYSFS_GPIO, 'gpio' + gpio_id)
+        if os.path.exists(folder):
+            return
+        try:
+            with open(os.path.join(SYSFS_GPIO, 'export'), 'w') as f:
+                f.write(gpio_id)
+        except OSError:
+            # busy: the main app exported it in the meantime, which is just as good
+            return
+        value_path = os.path.join(folder, 'value')
+        deadline = time.monotonic() + SysfsInputPins.EXPORT_TIMEOUT
+        while not os.access(value_path, os.R_OK) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        try:
+            with open(os.path.join(folder, 'direction'), 'w') as f:
+                f.write('in')
+        except OSError:
+            pass  # the next reading fails and tries again
+
+    def all_pressed(self) -> bool:
+        for gpio_id in self.gpio_ids:
+            try:
+                with open(os.path.join(SYSFS_GPIO, 'gpio' + gpio_id, 'value')) as f:
+                    level = f.read().strip()
+            except OSError:
+                self._ensure_exported(gpio_id)
+                return False
+            if level != '0':
+                return False
+        return True
+
+
+class ShutdownButtons:
+    """Calls on_held() when the buttons on the robot's body have been held together for hold_time.
+
+    In the supervisor, not in the main app, so it works when the main app has crashed or hangs. The main app sees
+    the same presses and does nothing when both buttons are down together (controllers/adapters.Chord).
+    """
+
+    def __init__(self, on_held, board_pins: list, hold_time: float, poll_interval: float,
+                 release_tolerance: float, verbose: int = 0, pins=None):
+        self.on_held = on_held
+        self.board_pins = list(board_pins)
+        self.poll_interval = poll_interval
+        self.verbose = verbose
+        self.timer = ButtonChordTimer(hold_time=hold_time, release_tolerance=release_tolerance)
+        self.pins = pins  # the tests pass a fake; None: SysfsInputPins, created in run()
+
+    def poll(self, now: float) -> None:
+        if self.timer.update(self.pins.all_pressed(), now):
+            if self.verbose >= 1:
+                print(f'Buttons {self.board_pins} held together for {self.timer.hold_time} s')
+            self.on_held()
+
+    def run(self) -> None:
+        try:
+            if self.pins is None:
+                self.pins = SysfsInputPins(self.board_pins)
+        except Exception as e:
+            print_exception(exception=e, message='Shutdown buttons not available')
+            return
+        if self.verbose >= 1:
+            print(f'Shutdown buttons: hold {self.board_pins} together for {self.timer.hold_time} s to power off')
+        while True:
+            try:
+                self.poll(time.monotonic())
+            except Exception as e:
+                print_exception(exception=e, message='Shutdown buttons error')
+                time.sleep(1.0)
+            time.sleep(self.poll_interval)
 
 
 if __name__ == '__main__':
-    Supervisor().serve_forever()
+    supervisor = Supervisor()
+    supervisor.start_shutdown_buttons()
+    supervisor.serve_forever()

@@ -368,6 +368,15 @@ class Arm:
         self.servo_speed_list = [0, 0, 0, 0, 0, 0]
         self.gripper_speed = [0, 0, 0]
 
+    def fold_and_wait(self) -> None:
+        """fold(), for when the app is stopping: the control loop that resends lost commands may be gone, so the fold
+        is resent here, at the same delays, before returning."""
+        self.fold()
+        started = time.time()
+        for delay in self.command_resend_delays:
+            time.sleep(max(0.0, started + delay - time.time()))
+            self.robot_body.set_arm_angle_list(angle_s=self.desired_angle_list, run_time=self.run_time)
+
     def move_to_target(self, set_target: callable) -> bool:
         # For the commands that do not come from a controller (voice). set_target changes the desired angles; they
         # are sent in any sub mode of the user controlled mode, while in the other modes the arm stays folded.
