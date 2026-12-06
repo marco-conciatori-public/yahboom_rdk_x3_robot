@@ -17,6 +17,25 @@ CAR_TYPE = 6
 FUNC_MOTION = 0x12
 
 
+# the angles each arm servo can report, in degrees: servo 5 (gripper rotation) turns 270, the others 180
+ARM_ANGLE_RANGES = {1: (0, 180), 2: (0, 180), 3: (0, 180), 4: (0, 180), 5: (0, 270), 6: (0, 180)}
+# what get_arm_angle_list gives for a servo that did not answer
+NO_ANGLE = -1
+
+
+def arm_angle_from_raw(s_id: int, raw: int) -> int:
+    """The angle of arm servo s_id from the position it reports, or NO_ANGLE if it reported none (raw <= 0).
+
+    Clamped into the servo's range: a servo can rest a degree or two past the end of its calibrated range. The folded
+    arm read 181 on servo 2 and -1 on servo 3 (journal, 2026-12-05 and 06), and that real -1 was taken for NO_ANGLE:
+    "Arm angles cannot be read" at start-up, and the servo replaced by 90 degrees.
+    """
+    if raw <= 0:
+        return NO_ANGLE
+    low, high = ARM_ANGLE_RANGES[s_id]
+    return min(max(RobotBody._arm_convert_angle(s_id, raw), low), high)
+
+
 def motion_frame(v_x=0, v_y=0, v_z=0) -> list:
     """The command frame that sets the wheel speeds (see RobotBody.set_car_motion for the ranges).
 
@@ -991,9 +1010,7 @@ class RobotBody(object):
             timeout = 30
             while timeout > 0:
                 if self._read_arm_ok == 1:
-                    for i in range(6):
-                        if self._read_arm[i] > 0:
-                            angle[i] = self._arm_convert_angle(i + 1, self._read_arm[i])
+                    angle = [arm_angle_from_raw(i + 1, self._read_arm[i]) for i in range(6)]
                     if self.verbose >= 3:
                         print('angle_array:', 30 - timeout, angle)
                     break

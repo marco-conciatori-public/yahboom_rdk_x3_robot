@@ -23,7 +23,8 @@ class Arm:
         # FORWARD_POSITION also opens the gripper
         self.FORWARD_POSITION = [90, 45, 35, 35, 90, 90]
 
-        arm_initial_angles = self.get_safe_arm_angle_list(clamped=False)
+        # the only reading of the arm at start-up: toggle_rigid below uses it too
+        arm_initial_angles = self.get_safe_arm_angle_list(clamped=True)
         if arm_initial_angles == [-1, -1, -1, -1, -1, -1]:
             raise Exception('The robotic arm is not connected. Mode "user_controlled (arm_fk)" and'
                             ' "user_controlled (arm_ik)" will not be available')
@@ -36,7 +37,12 @@ class Arm:
         # all servos to 90 degrees means vertical position
         # during each loop iteration, the desired angle is updated by adding the speed
         # and the real angle is moved closer to the desired angle
-        self.desired_angle_list = self.clamp_angle_list(arm_initial_angles, default_value=90)
+        # A servo that did not answer gets its angle in the rest position: nothing has been sent yet to fall back
+        # on, and the arm is usually folded when the app starts. Nothing is sent from here: it matters only if a
+        # mode later sends the desired angles without setting them first.
+        rest_position = self.FOLDED_POSITION + [90]
+        self.desired_angle_list = [rest_position[servo_id] if angle == -1 else angle
+                                   for servo_id, angle in enumerate(arm_initial_angles)]
         if len(self.desired_angle_list) != 6:
             raise Exception(f'The robot supports a 6-servo arm, current arm has {len(self.desired_angle_list)} servos.')
         # speed with which the arm reaches the desired angle [0, 2000]
@@ -51,7 +57,7 @@ class Arm:
         self._resend_times = ()
 
         # set the arm to rigid state and perform all necessary operations
-        self.toggle_rigid()
+        self.toggle_rigid(current_angles=self.desired_angle_list)
 
         self.arm_speed_proportion_ik = parameters['arm_speed_proportion_ik']
         # Resolved-rate (Jacobian) control tunables for IK-mode teleop. The four solver knobs are passed
@@ -113,7 +119,8 @@ class Arm:
             start=True,
         )
 
-    def toggle_rigid(self, rigid: bool = None) -> None:
+    def toggle_rigid(self, rigid: bool = None, current_angles: list = None) -> None:
+        # current_angles: the arm's angles, if the caller has just read them (saves reading them again)
         if rigid is not None:
             if self.is_rigid == rigid:
                 return
@@ -121,7 +128,9 @@ class Arm:
         self.is_rigid = not self.is_rigid
         # block arm at its current position
         if self.is_rigid:
-            self.set_desired_angles(angle_list=self.get_safe_arm_angle_list(clamped=True, default_value=90))
+            if current_angles is None:
+                current_angles = self.get_safe_arm_angle_list(clamped=True, fallback=self.desired_angle_list)
+            self.set_desired_angles(angle_list=current_angles)
         self.robot_body.set_arm_torque(enable=self.is_rigid)
         # beep to signal the change in arm state
         self.robot_body.set_beep(gc.SHORT_BEEP)
@@ -197,7 +206,7 @@ class Arm:
         # This function directly modifies the speed of the servo with id servo_id
         # if the arm was currently performing an automated movement, stop it.
         if self.run_time > 0:
-            self.desired_angle_list = self.get_safe_arm_angle_list(clamped=True, default_value=90)
+            self.desired_angle_list = self.get_safe_arm_angle_list(clamped=True, fallback=self.desired_angle_list)
             self.run_time = 0
         # then apply speed changes due to user input
         self.servo_speed_list[servo_id] = (value * self.robot_head.speed_coefficient * self.arm_speed_proportion_fk)
@@ -206,7 +215,7 @@ class Arm:
         # This function modifies the speed of the gripper in the x, y, z directions
         # if the arm was currently performing an automated movement, stop it.
         if self.run_time > 0:
-            self.desired_angle_list = self.get_safe_arm_angle_list(clamped=True, default_value=90)
+            self.desired_angle_list = self.get_safe_arm_angle_list(clamped=True, fallback=self.desired_angle_list)
             self.run_time = 0
         # then apply speed changes due to user input
         if value_x is not None:
@@ -285,39 +294,37 @@ class Arm:
     def get_safe_arm_angle_list(self,
                                 clamped: bool = True,
                                 retry_limit: int = 10,
-                                default_value: int = -1,
+                                fallback: list = None,
                                 exclude_gripper_opening: bool = False,
                                 ) -> list:
-        # if exclude_gripper_opening is True, the gripper opening angle is not included in the returned list (len = 5
-        # instead of 6)
-        if exclude_gripper_opening:
-            angle_list = [-1, -1, -1, -1, -1]
-        else:
-            angle_list = [-1, -1, -1, -1, -1, -1]
+        """The current servo angles, read from the arm; the servos that do not answer are read again, up to
+        retry_limit more times.
 
-        counter = 0
-        while -1 in angle_list:
-            temp_angle_list = self.robot_body.get_arm_angle_list()
-            if exclude_gripper_opening:
-                temp_angle_list = temp_angle_list[:5]  # exclude gripper opening angle
-            for angle_id in range(len(temp_angle_list)):
-                angle = temp_angle_list[angle_id]
+        A servo that never answers is -1, or its angle in fallback if given. Pass the desired angles (where the arm was
+        last told to be): the result is often sent back to the arm, and then that servo stays still. It used to be
+        90 degrees, which would have made a servo resting at 0 jump to 90.
+        If exclude_gripper_opening is True, the gripper opening is left out (5 angles instead of 6).
+        """
+        servo_count = 5 if exclude_gripper_opening else 6
+        angle_list = [-1] * servo_count
+
+        for _ in range(retry_limit + 1):
+            for servo_id, angle in enumerate(self.robot_body.get_arm_angle_list()[:servo_count]):
                 if angle != -1:
-                    if clamped:
-                        # clamp angles to [0, 180] for all servos
-                        angle = np.clip(angle, a_min=0, a_max=180)
-                    angle_list[angle_id] = angle
-            counter += 1
-            if counter > retry_limit:
-                if self.verbose >= 1:
-                    warnings.warn(f'Arm angles cannot be read, angles: {angle_list}')
-                if default_value != -1:
-                    for angle_id in range(len(angle_list)):
-                        if angle_list[angle_id] == -1:
-                            angle_list[angle_id] = default_value
-                    if self.verbose >= 2:
-                        print(f'Substituting missing angles with default value ({default_value}), angles: {angle_list}')
-                break
+                    angle_list[servo_id] = int(np.clip(angle, a_min=0, a_max=180)) if clamped else angle
+            if -1 not in angle_list:
+                return angle_list
+
+        missing = [servo_id for servo_id, angle in enumerate(angle_list) if angle == -1]
+        if self.verbose >= 1:
+            # servo numbers as on the arm (1-6), as in robot_body
+            warnings.warn(f'Arm servo(s) {[servo_id + 1 for servo_id in missing]} not answering after '
+                          f'{retry_limit + 1} reads, angles: {angle_list}')
+        if fallback is not None:
+            for servo_id in missing:
+                angle_list[servo_id] = fallback[servo_id]
+            if self.verbose >= 2:
+                print(f'Using the desired angles for the missing servos: {angle_list}')
         return angle_list
 
     def sub_mode_ik_start_callback(self) -> None:
@@ -325,7 +332,7 @@ class Arm:
         self._resend_times = ()
         self.toggle_rigid(rigid=True)
 
-        # self.set_desired_angles(self.get_safe_arm_angle_list(clamped=True, default_value=90))
+        # self.set_desired_angles(self.get_safe_arm_angle_list(clamped=True, fallback=self.desired_angle_list))
         # convenient starting position for the gripper
         self.set_desired_angles(self.FORWARD_POSITION)
 

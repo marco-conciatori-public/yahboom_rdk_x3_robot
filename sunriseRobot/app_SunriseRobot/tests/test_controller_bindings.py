@@ -456,6 +456,7 @@ def test_arm_memory_short_press_recalls_seeded_position():
 def test_arm_memory_long_press_stores_then_short_press_recalls_it():
     for input_name in MEMORY_BUTTONS:
         rig = Rig('FK')
+        rig.arm.desired_angle_list = [90] * 6
         functions = rig.controller()
         send(functions, input_name, True)
         rig.clock.advance(HOLD_TIME)
@@ -463,7 +464,8 @@ def test_arm_memory_long_press_stores_then_short_press_recalls_it():
         send(functions, input_name, False)
         assert rig.take_log() == [
             call('led.set_color', gc.POWER_OFF),
-            call('arm.get_safe_arm_angle_list', clamped=True, default_value=90, exclude_gripper_opening=True),
+            # a servo that does not answer is stored at its desired angle
+            call('arm.get_safe_arm_angle_list', clamped=True, fallback=[90] * 6, exclude_gripper_opening=True),
         ], input_name
         rig.clock.advance(1)
         send(functions, input_name, True)

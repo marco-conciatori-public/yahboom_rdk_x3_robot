@@ -19,7 +19,7 @@ class ArmMemory(object):
         # as it is
         self._positions[slot] = self.arm.get_safe_arm_angle_list(
             clamped=True,
-            default_value=90,
+            fallback=self.arm.desired_angle_list,
             exclude_gripper_opening=True,
         )
 
