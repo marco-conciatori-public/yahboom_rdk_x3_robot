@@ -58,6 +58,18 @@ VR APP
 currently selected topic
     - No messages, or the last received message is older than n seconds.
 
+SHUTDOWN (both body buttons held 5 s, or Shut down on the panel; works, tried 2026-12-06)
+- Signal when it is safe to switch the battery off. Fans and board lights stay on after the shutdown, so there is no
+way to tell. From the journal of the first try: the RDK X3 was down about 7 s after the 5 s hold; the Jetson's
+time is not known.
+    - Find out how long the Jetson takes (its journal, or a timed try).
+    - Ideas: the Jetson beeps on its arm board when done (but it cannot know when the RDK X3 is done), or switch the
+    fan / internal lights off as a last step, or just a fixed "wait N s after the beep" written down here.
+- On the way down the arm folded fast and jerkily (impression from the first try, to check). The fold uses
+run_time = arm_automated_speed[0] (600 ms, the same as leaving the arm sub-modes), and fold() first turns the
+servo torque on (toggle_rigid), which may make a loose arm snap. Try a slower run_time for the shutdown fold
+(Arm.fold_and_wait), and check if the arm was loose before.
+
 GENERIC
 - Finish the website.
 - Add the option to save log to file, to help debugging.
