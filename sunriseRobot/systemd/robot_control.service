@@ -27,6 +27,11 @@ Restart=always
 RestartSec=5
 # stopping the service signals the whole control group, so ROS2 launch processes started by the app go too
 TimeoutStopSec=15
+# The motor board keeps driving at its last speed when the app dies (it has no timeout of its own), and the app can
+# only stop the wheels itself on a clean stop. This runs after the process has ended for any reason (stop, crash,
+# SIGKILL, also before each automatic restart) and sends a zero-speed command. "-": its failure (e.g. the board's
+# USB cable out) does not mark the service failed.
+ExecStopPost=-/usr/bin/python3 /root/GIT/yahboom_rdk_x3_robot/sunriseRobot/app_SunriseRobot/stop_motors.py
 
 [Install]
 WantedBy=multi-user.target

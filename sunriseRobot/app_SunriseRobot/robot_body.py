@@ -9,6 +9,37 @@ import threading
 
 import thread_health
 
+# frame constants of the motor board protocol; module-level so motion_frame() works without a RobotBody
+HEAD = 0xFF
+DEVICE_ID = 0xFC
+COMPLEMENT = 257 - DEVICE_ID
+CAR_TYPE = 6
+FUNC_MOTION = 0x12
+
+
+def motion_frame(v_x=0, v_y=0, v_z=0) -> list:
+    """The command frame that sets the wheel speeds (see RobotBody.set_car_motion for the ranges).
+
+    Separate from RobotBody so stop_motors.py can send a stop without creating one: RobotBody's constructor also
+    switches the arm torque on.
+    """
+    vx_param = bytearray(struct.pack('h', int(v_x * 1000)))
+    vy_param = bytearray(struct.pack('h', int(v_y * 1000)))
+    vz_param = bytearray(struct.pack('h', int(v_z * 1000)))
+    cmd = [
+        HEAD,
+        DEVICE_ID,
+        0x00,
+        FUNC_MOTION,
+        CAR_TYPE,
+        vx_param[0], vx_param[1],
+        vy_param[0], vy_param[1],
+        vz_param[0], vz_param[1]
+    ]
+    cmd[2] = len(cmd) - 1
+    cmd.append(sum(cmd, COMPLEMENT) & 0xff)
+    return cmd
+
 
 class RobotBody(object):
     _uart_state = 0
@@ -30,10 +61,10 @@ class RobotBody(object):
         self._delay_time = delay
         self.verbose = verbose
 
-        self._HEAD = 0xFF
-        self._DEVICE_ID = 0xFC
-        self._COMPLEMENT = 257 - self._DEVICE_ID
-        self._CAR_TYPE = 6
+        self._HEAD = HEAD
+        self._DEVICE_ID = DEVICE_ID
+        self._COMPLEMENT = COMPLEMENT
+        self._CAR_TYPE = CAR_TYPE
         self._CAR_ADJUST = 0x80
 
         self.FUNC_AUTO_REPORT = 0x01
@@ -55,7 +86,7 @@ class RobotBody(object):
         # Wheels
         self.FUNC_MOTOR = 0x10
         self.FUNC_CAR_RUN = 0x11
-        self.FUNC_MOTION = 0x12
+        self.FUNC_MOTION = FUNC_MOTION
         self.FUNC_SET_MOTOR_PID = 0x13
         self.FUNC_SET_YAW_PID = 0x14
         self.FUNC_SET_CAR_TYPE = 0x15
@@ -553,22 +584,7 @@ class RobotBody(object):
         R2/R2L: v_x=[-1.8, 1.8], v_y=[-0.045, 0.045], v_z=[-3, 3]
         """
         try:
-            vx_param = bytearray(struct.pack('h', int(v_x * 1000)))
-            vy_param = bytearray(struct.pack('h', int(v_y * 1000)))
-            vz_param = bytearray(struct.pack('h', int(v_z * 1000)))
-            cmd = [
-                self._HEAD,
-                self._DEVICE_ID,
-                0x00,
-                self.FUNC_MOTION,
-                self._CAR_TYPE,
-                vx_param[0], vx_param[1],
-                vy_param[0], vy_param[1],
-                vz_param[0], vz_param[1]
-            ]
-            cmd[2] = len(cmd) - 1
-            checksum = sum(cmd, self._COMPLEMENT) & 0xff
-            cmd.append(checksum)
+            cmd = motion_frame(v_x=v_x, v_y=v_y, v_z=v_z)
             self._write_cmd(cmd)
             if self.verbose >= 3:
                 print('motion:', cmd)
