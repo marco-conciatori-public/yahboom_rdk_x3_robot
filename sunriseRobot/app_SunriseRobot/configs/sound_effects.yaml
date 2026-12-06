@@ -1,0 +1,19 @@
+verbose: 1
+
+# False: no sound effects at all (neither speaker nor buzzer)
+enabled: True
+
+# ALSA playback device. 'default' mixes the effects with the voice replies and the VR audio (ReSpeaker output)
+device: 'default'
+# 0-1, scales the samples of the file (the speakers' own volume knob still applies)
+volume: 0.8
+# ALSA period, in frames
+period_size: 1024
+
+# Effects by name. file: WAV (16 bit), path relative to the app folder; null = buzzer only.
+# buzzer_pattern: [on ms, off ms, on ms, ...], used when the file cannot be played (speakers not connected).
+effects:
+  # vision mode, target reached
+  target_reached:
+    file: sounds/target_reached.wav
+    buzzer_pattern: [100, 80, 100, 80, 600]

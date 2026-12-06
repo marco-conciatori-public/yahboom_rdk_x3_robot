@@ -206,13 +206,13 @@ class RobotHead:
                 (self.robot_mode_list.index(self.robot_mode) + 1) % len(self.robot_mode_list)
             ])
 
-    def set_mode(self, mode: str, only_from: str = None, beep: int = gc.MEDIUM_BEEP) -> bool:
+    def set_mode(self, mode: str, only_from: str = None, beep=gc.MEDIUM_BEEP) -> bool:
         """
         Switch to `mode`, with the mode and sub-mode callbacks and a beep, as next_mode does.
         :param mode: one of robot_mode_list.
         :param only_from: switch only if the robot is still in this mode (e.g. the vision agent leaving its own
             mode must not undo a mode change the user made in the meantime).
-        :param beep: beep length in ms to notify the user.
+        :param beep: beep length in ms to notify the user; None for no beep (the caller gives its own signal).
         :return: whether the switch happened.
         """
         if self.verbose >= 3:
@@ -265,7 +265,8 @@ class RobotHead:
                         callback()
 
             # notify the user about the mode change
-            self.robot_body.set_beep(beep)
+            if beep:
+                self.robot_body.set_beep(beep)
         if self.verbose >= 1:
             print(f'Switching to {self.robot_mode} ({self.robot_sub_mode}) mode')
         return True

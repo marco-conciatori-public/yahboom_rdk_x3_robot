@@ -30,11 +30,6 @@ a wi-fi network.
     - Add code to control the motor in autonomous mode (vision): if the target is found, try to center it. Also try to
     account for the possible forward movement.
 
-AUTONOMOUS MODE (VISION)
-- When in autonomous mode (vision), when the lidar is connected, when the target is found, when it is close enough
-(basically when the current robot emits a beep, and since 2026-12-06 returns to user controlled mode):
-    - If the speakers are connected, play a short victory tune.
-
 AUTONOMOUS MODE (SOUND)
 - If autonomous mode (sound) only reacts to voices, it should fix the problem of hearing and going towards its own
 motors.

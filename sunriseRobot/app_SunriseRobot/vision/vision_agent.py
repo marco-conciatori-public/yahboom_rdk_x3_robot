@@ -13,6 +13,7 @@ import global_constants as gc
 from vision import bpu_worker
 from vision.detector import YoloDetector
 from vision.bpu_detector import BpuYoloDetector
+from sound.sound_effects import SoundEffects
 from ros2.lidar_listener import ThreadedLidarListener
 
 # how frames get to the detector: this process reads the camera (stop -> look -> move), or the vision worker
@@ -87,6 +88,8 @@ class VisionAgent(object):
         self.target_distance = self.lidar_parameters['response_dist']
         self.target_reached_distance = parameters['target_reached_distance']
         self.user_mode_on_target_reached = parameters['user_mode_on_target_reached']
+        # "target reached" jingle on the speakers, buzzer pattern without them (configs/sound_effects.yaml)
+        self.sound_effects = SoundEffects(robot_body=robot_body)
 
         # tri cable led
         self.led_3_pin = robot_head.led_3_pin
@@ -265,7 +268,7 @@ class VisionAgent(object):
                             return
                         if self.use_led_3_pin:
                             self.led_3_pin.set_color(gc.GREEN)
-                        self.robot_body.set_beep(gc.LONG_BEEP)
+                        self.sound_effects.play('target_reached')
                     if self.target_distance == self.lidar_parameters['response_dist']:
                         print(f'Target farther than {self.target_distance} m')
                     else:
@@ -405,14 +408,15 @@ class VisionAgent(object):
         if state == TARGET_REACHED:
             if self.verbose >= 1:
                 print(f'Target reached! ({int(self.target_distance * 100)} cm)')
-            self.robot_body.set_beep(gc.LONG_BEEP)
+            self.sound_effects.play('target_reached')
 
     def _return_to_user_mode(self) -> None:
-        # the job is done: stop and hand the robot back to the user (wheels), with the long "target reached" beep
-        # instead of the mode change one. The next autonomous_behavior call sees the new mode and deactivates the
+        # the job is done: stop and hand the robot back to the user (wheels), with the "target reached" jingle
+        # instead of the mode change beep. The next autonomous_behavior call sees the new mode and deactivates the
         # agent (camera / worker, lidar listener, headlight).
         self.set_zero_speed()
-        self.robot_head.set_mode(gc.MODE_USER_CONTROLLED, only_from=gc.MODE_AUTONOMOUS_VISION, beep=gc.LONG_BEEP)
+        if self.robot_head.set_mode(gc.MODE_USER_CONTROLLED, only_from=gc.MODE_AUTONOMOUS_VISION, beep=None):
+            self.sound_effects.play('target_reached')
 
     def _send_motion(self, speed_x: float, speed_z: float) -> None:
         self.speed_x = speed_x
