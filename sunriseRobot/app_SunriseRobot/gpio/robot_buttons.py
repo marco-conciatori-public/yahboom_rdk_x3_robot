@@ -11,7 +11,8 @@ It polls the pins instead of waiting for edges. The old driver (gpio/button_2_pi
 edges and took every second press for the release of the first, so a button fired on every other press, with a
 "long" press measured between two presses; contact bounce (several edges per press) then flipped its state at
 random, which looked like the robot changing mode by itself. Here a change counts only once the level has been
-stable for debounce_time, and polling keeps the thread visibly alive for thread_health.
+stable for debounce_time (and a new press must not follow a release too closely, see DebouncedButton), and
+polling keeps the thread visibly alive for thread_health.
 
 The pins read 1 when released (pulled up on the board: Hobot.GPIO ignores pull_up_down for inputs) and 0 while
 the button connects them to ground.
@@ -27,17 +28,29 @@ import global_constants as gc
 
 
 class DebouncedButton(object):
-    """Turns raw pin samples into press / release events, ignoring changes shorter than debounce_time."""
+    """Turns raw pin samples into press / release events.
 
-    def __init__(self, debounce_time: float, pressed: bool = False):
+    - A change counts only once the new level has lasted debounce_time (contact bounce lasts a few ms).
+    - A press starting less than repress_lockout after a release is ignored while that time runs: a finger still
+      touching the contact right after a press made a second, 83 ms "press" 137 ms after the release (seen on the
+      robot, 2026-12-07), as long as a real quick tap, so only its timing tells it apart. A press still held when
+      the lockout ends is reported then.
+    """
+
+    def __init__(self, debounce_time: float, repress_lockout: float = 0.0, pressed: bool = False):
         self.debounce_time = debounce_time
+        self.repress_lockout = repress_lockout
         self.pressed = pressed  # the reported state
         self._candidate = None  # a different level seen, not yet stable
         self._candidate_since = None
+        self._released_at = None
 
     def update(self, raw_pressed: bool, now: float):
         """Feed one sample; returns the new state (True / False) when it changes, None otherwise."""
         if raw_pressed == self.pressed:
+            self._candidate = None
+            return None
+        if raw_pressed and self._released_at is not None and now - self._released_at < self.repress_lockout:
             self._candidate = None
             return None
         if raw_pressed != self._candidate:
@@ -47,6 +60,8 @@ class DebouncedButton(object):
         if now - self._candidate_since >= self.debounce_time:
             self.pressed = raw_pressed
             self._candidate = None
+            if not raw_pressed:
+                self._released_at = now
             return raw_pressed
         return None
 
@@ -58,6 +73,7 @@ class RobotButtons(object):
         self.verbose = parameters['verbose']
         self.poll_interval = parameters['poll_interval']
         self.debounce_time = parameters['debounce_time']
+        self.repress_lockout = parameters['repress_lockout']
         self.bindings = bindings
         self.buttons = dict(buttons)
 
@@ -71,7 +87,8 @@ class RobotButtons(object):
         for pin in self.buttons:
             GPIO.setup(pin, GPIO.IN)
             # start from the current level: a button held while the app starts is not a press
-            self._debounced[pin] = DebouncedButton(self.debounce_time, pressed=self._is_pressed(pin))
+            self._debounced[pin] = DebouncedButton(self.debounce_time, repress_lockout=self.repress_lockout,
+                                                   pressed=self._is_pressed(pin))
 
     @staticmethod
     def _is_pressed(pin: int) -> bool:

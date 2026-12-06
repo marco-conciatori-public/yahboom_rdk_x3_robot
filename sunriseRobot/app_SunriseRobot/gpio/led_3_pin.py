@@ -1,4 +1,5 @@
 import warnings
+import threading
 
 import Hobot.GPIO as GPIO
 
@@ -29,11 +30,19 @@ class Led3Pin:
         # start turned-off
         GPIO.setup(self.channels, GPIO.OUT, initial=GPIO.LOW)
         self.current_color_index = 0
+        # A colour is two pin writes. Many threads set this LED (controllers, robot buttons, mode changes, the
+        # vision agent): without the lock two calls could interleave their writes, e.g. 'off' and 'orange' ending
+        # as red only, and the LED then stays in a colour nobody asked for.
+        self._lock = threading.Lock()
 
     def set_color(self, color: str):
         assert color in self.COLOR_LIST, (f'color {color} not among valid values.'
                                           f' Possible colors are {self.COLOR_LIST}')
 
+        with self._lock:
+            self._set_pins(color)
+
+    def _set_pins(self, color: str) -> None:
         self.current_color_index = self.COLOR_LIST.index(color)
 
         # turn off led

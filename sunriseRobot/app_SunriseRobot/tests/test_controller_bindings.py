@@ -43,7 +43,7 @@ TEST_CONFIGS = {
     },
     'controller_loop.yaml': {'verbose': 0, 'loop_sleep_time': 0.02, 'min_allowed_distance': [0.2, 0.4]},
     'lidar_listener.yaml': {'verbose': 0},
-    'robot_buttons.yaml': {'verbose': 0, 'poll_interval': 0.02, 'debounce_time': 0.05},
+    'robot_buttons.yaml': {'verbose': 0, 'poll_interval': 0.02, 'debounce_time': 0.07, 'repress_lockout': 0.3},
 }
 BUTTON_COOLDOWN = TEST_CONFIGS['controller_bindings.yaml']['button_cooldown']
 HOLD_TIME = 2.0  # robot_head.button_press_required_time in these tests
@@ -73,6 +73,7 @@ class FakeGPIO(types.ModuleType):
     """Replaces Hobot.GPIO: the test sets the pin levels (1 = released, pulled up; 0 = pressed)."""
     BOARD = 'BOARD'
     IN = 'IN'
+    OUT = 'OUT'
     LOW = 0
     HIGH = 1
 
@@ -87,8 +88,16 @@ class FakeGPIO(types.ModuleType):
     def setmode(self, mode):
         self.mode = mode
 
-    def setup(self, pin, direction):
-        self.levels.setdefault(pin, self.HIGH)
+    def setup(self, pins, direction, initial=None):
+        for pin in (pins if isinstance(pins, list) else [pins]):
+            self.levels.setdefault(pin, self.HIGH if initial is None else initial)
+
+    def output(self, pin, level):
+        self.levels[pin] = level
+        if self.on_output is not None:
+            self.on_output(pin, level)
+
+    on_output = None
 
     def input(self, pin):
         return self.levels[pin]
@@ -124,7 +133,7 @@ def _import_controllers():
     sys.modules.update(stubs)
     try:
         from controllers import adapters, bindings, controller_loop, ps2_controller, meta_quest_3_controller
-        from gpio import robot_buttons
+        from gpio import robot_buttons, led_3_pin
     finally:
         # the controller modules keep their references to the stubs; nothing else sees them
         for name, module in saved.items():
@@ -132,11 +141,11 @@ def _import_controllers():
                 sys.modules.pop(name, None)
             else:
                 sys.modules[name] = module
-    return adapters, bindings, controller_loop, ps2_controller, meta_quest_3_controller, robot_buttons
+    return adapters, bindings, controller_loop, ps2_controller, meta_quest_3_controller, robot_buttons, led_3_pin
 
 
 (adapters, bindings, controller_loop, ps2_controller, meta_quest_3_controller,
- robot_buttons) = _import_controllers()
+ robot_buttons, led_3_pin) = _import_controllers()
 
 
 # ----------------------------------------------------------------------------------------------------------
@@ -788,9 +797,10 @@ def test_robot_buttons_driver_ignores_contact_bounce():
     # bouncing on press and on release (changes shorter than the 50 ms debounce), around one steady press
     _feed(rig, driver, RED_PIN, [0, 1, 0, 1] + [0] * 10 + [1, 0, 1, 0] + [1] * 10)
     assert driver_inputs(log) == [('button_robot_red', True), ('button_robot_red', False)]
-    # a glitch alone is not a press
+    # a glitch alone is not a press (well after the release, so the re-press lockout plays no part)
     log[:] = []
-    _feed(rig, driver, RED_PIN, [0, 0, 1] + [1] * 5)
+    rig.clock.advance(1)
+    _feed(rig, driver, RED_PIN, [0, 0, 0, 1] + [1] * 5)
     assert driver_inputs(log) == []
 
 
@@ -802,6 +812,42 @@ def test_robot_buttons_driver_button_held_at_start_is_not_a_press():
     _feed(rig, driver, BLUE_PIN, [0] * 10 + [1] * 10)
     # only the release is reported, and the bindings ignore a release without its press
     assert driver_inputs(log) == [('button_robot_blue', False)]
+
+
+def test_robot_buttons_driver_ignores_a_touch_right_after_a_release():
+    # seen on the robot: a finger still on the contact made an 83 ms "press" 137 ms after the release
+    rig = Rig()
+    driver, log = _robot_buttons_driver(rig)
+    # steps of 20 ms: press 160 ms, release 140 ms, touch 120 ms (long enough to pass the debounce on its own)
+    _feed(rig, driver, RED_PIN, [0] * 8 + [1] * 7 + [0] * 6 + [1] * 10)
+    assert driver_inputs(log) == [('button_robot_red', True), ('button_robot_red', False)]
+
+
+def test_robot_buttons_driver_press_held_through_the_lockout_still_counts():
+    rig = Rig()
+    driver, log = _robot_buttons_driver(rig)
+    _feed(rig, driver, RED_PIN, [0] * 8 + [1] * 6 + [0] * 40 + [1] * 10)
+    assert driver_inputs(log) == [('button_robot_red', True), ('button_robot_red', False)] * 2
+
+
+def test_robot_buttons_driver_second_press_after_the_lockout_is_normal():
+    rig = Rig()
+    driver, log = _robot_buttons_driver(rig)
+    _feed(rig, driver, BLUE_PIN, [0] * 8 + [1] * 20 + [0] * 8 + [1] * 10)
+    assert driver_inputs(log) == [('button_robot_blue', True), ('button_robot_blue', False)] * 2
+
+
+def test_led_writes_both_pins_under_its_lock():
+    # a colour is two pin writes; unlocked, two threads could interleave them (off + orange -> red only)
+    led = led_3_pin.Led3Pin(red_power_cable=15, green_power_cable=13)
+    locked_during_writes = []
+    fake_gpio.on_output = lambda pin, level: locked_during_writes.append(led._lock.locked())
+    try:
+        for color in (gc.ORANGE, gc.RED, gc.GREEN, gc.POWER_OFF):
+            led.set_color(color)
+    finally:
+        fake_gpio.on_output = None
+    assert locked_during_writes and all(locked_during_writes)
 
 
 # ----------------------------------------------------------------------------------------------------------

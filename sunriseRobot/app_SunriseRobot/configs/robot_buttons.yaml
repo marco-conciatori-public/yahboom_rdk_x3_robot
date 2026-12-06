@@ -13,5 +13,10 @@ verbose: 1
 poll_interval: 0.02
 
 # a press or release counts only once the pin has kept its new level this long (seconds): contact bounce makes
-# several changes within a few milliseconds, which must count as one
-debounce_time: 0.05
+# several changes within a few milliseconds, which must count as one. Quick real taps last ~80 ms (measured), so
+# keep it below that
+debounce_time: 0.07
+
+# a new press within this many seconds of a release is ignored: a finger still touching the contact right after a
+# press made a short extra "press" 137 ms after the release (measured), as long as a real quick tap
+repress_lockout: 0.3
