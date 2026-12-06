@@ -939,70 +939,10 @@ class RobotBody(object):
             warnings.warn('get_uart_servo_value error')
             return -2, -2
 
-    # Read the Angle of the bus steering gear, s_id indicates the ID number of the steering gear to be read, s_id=[1-6]
-    def get_uart_servo_angle(self, s_id) -> int:
-        try:
-            angle = -1
-            read_id, value = self.get_uart_servo_value(s_id)
-            if s_id == 1 and read_id == 1:
-                angle = self._arm_convert_angle(s_id, value)
-                if angle > 180 or angle < 0:
-                    if self.verbose >= 3:
-                        warnings.warn('read servo:%d out of range' % s_id)
-                    angle = -1
-            elif s_id == 2 and read_id == 2:
-                angle = self._arm_convert_angle(s_id, value)
-                if angle > 180 or angle < 0:
-                    if self.verbose >= 3:
-                        warnings.warn('read servo:%d out of range' % s_id)
-                    angle = -1
-            elif s_id == 3 and read_id == 3:
-                angle = self._arm_convert_angle(s_id, value)
-                if angle > 180 or angle < 0:
-                    if self.verbose >= 3:
-                        warnings.warn('read servo:%d out of range' % s_id)
-                    angle = -1
-            elif s_id == 4 and read_id == 4:
-                angle = self._arm_convert_angle(s_id, value)
-                if angle > 180 or angle < 0:
-                    if self.verbose >= 3:
-                        warnings.warn('read servo:%d out of range' % s_id)
-                    angle = -1
-            elif s_id == 5 and read_id == 5:
-                angle = self._arm_convert_angle(s_id, value)
-                if angle > 270 or angle < 0:
-                    if self.verbose >= 3:
-                        warnings.warn('read servo:%d out of range' % s_id)
-                    angle = -1
-            elif s_id == 6 and read_id == 6:
-                angle = self._arm_convert_angle(s_id, value)
-                if angle > 180 or angle < 0:
-                    if self.verbose >= 3:
-                        warnings.warn('read servo:%d out of range' % s_id)
-                    angle = -1
-            else:
-                if self.verbose >= 3:
-                    warnings.warn('read servo:%d error' % s_id)
-            if self.verbose >= 3:
-                print('request angle %d: %d, %d' % (s_id, read_id, value))
-            return angle
-        except:
-            warnings.warn('get_uart_servo_angle error')
-            return -2
-
     # Read the angles of three steering gear [xx, xx, xx, xx, xx, xx] at one time.
     # If one steering gear is wrong, that one is -1
     def get_arm_angle_list(self) -> list:
         try:
-            # angle = [-1, -1, -1, -1, -1, -1]
-            # for i in range(6):
-            #     temp1 = self.get_uart_servo_angle(i + 1)
-            #     if temp1 >= 0:
-            #         angle[i] = temp1
-            #     else:
-            #         break
-            # return angle
-
             angle = [-1, -1, -1, -1, -1, -1]
             self._read_arm = [-1, -1, -1, -1, -1, -1]
             self._read_arm_ok = 0
