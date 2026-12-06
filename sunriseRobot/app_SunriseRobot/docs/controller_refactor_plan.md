@@ -216,7 +216,19 @@ Per the "every parameter in a config file" rule, the tunables stay in YAML with 
   next/previous vision model (sticks are unused in that mode).
 - **Light effect stays PS2-only** (2026-12-02): no free button on the Quest.
 
-## Out of scope
+## After the plan
 
-The GPIO buttons (`gpio/button_2_pin.py`, their own long-press logic) and the touch panel commands could later
-become one more device with its own layout and reuse the adapters; not part of this refactor.
+- **GPIO buttons** (done 2026-12-07): the two push buttons on the robot's body are one more controller.
+  `gpio/robot_buttons.py` is their driver (polls the pins, 50 ms debounce, reports `button_robot_blue` /
+  `button_robot_red`), `bindings.robot_buttons_layout` their layout (blue: hotspot / ROS2 VR, red: next mode /
+  GUI, with long-press feedback). It replaced `gpio/button_2_pin.py`, which waited only for falling edges and took
+  every second press for the release of the first, so a button fired on every other press and contact bounce
+  flipped its state at random: the "robot changes mode by itself" bug, for which the buttons had been switched to
+  test callbacks in July 2025. Both pins read a steady 1 when released (pulled up on the board; Hobot.GPIO ignores
+  `pull_up_down` for inputs), so they do not float.
+- **Touch panel commands: not routed through the bindings** (decided 2026-12-07). The panel is not an input device
+  but a command interface: its buttons are already named after actions (`next_mode`, `toggle_lidar`, ...), do the
+  same in every mode, have no gestures (a tap is decided by the panel), and every command gets an ok / error result
+  back, with STOP bypassing the queue. Going through the bindings would mean inventing fake inputs for actions,
+  mapping them straight back to the same actions, and losing the results: more code, not less. The table in
+  `ethernet_connection/panel_server.py` already is the "command -> action" mapping.

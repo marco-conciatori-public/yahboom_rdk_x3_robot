@@ -1,0 +1,17 @@
+# Verbosity levels
+# 0: errors only
+# 1: errors and important information
+# 2: more information (every press and release is printed)
+# 3: debug
+verbose: 1
+
+# The two push buttons on the robot's body (gpio/robot_buttons.py). What they do is in
+# controllers/bindings.py (robot_buttons_layout); the long-press time is button_press_required_time in
+# robot_head.yaml, shared with the controllers.
+
+# seconds between two readings of the pins
+poll_interval: 0.02
+
+# a press or release counts only once the pin has kept its new level this long (seconds): contact bounce makes
+# several changes within a few milliseconds, which must count as one
+debounce_time: 0.05

@@ -172,6 +172,31 @@ def quest_layout(bindings) -> dict:
     return layout
 
 
+def robot_buttons_layout(bindings) -> dict:
+    """The two push buttons on the robot's body (gpio/robot_buttons.py). A layout of their own: they have nothing in
+    common with a gamepad. Same in every mode; a long press gets the LED + beep feedback once it is long enough."""
+    head = bindings.robot_head
+    led = bindings.led_3_pin
+
+    def button(tap, hold) -> TapOrHold:
+        return TapOrHold(
+            tap=tap,
+            hold=hold,
+            hold_time=bindings.hold_time,
+            on_press=partial(led.set_color, gc.ORANGE),
+            on_release=partial(led.set_color, gc.POWER_OFF),
+            hold_watcher=bindings.hold_watcher,
+            on_hold_reached=bindings.long_press_feedback,
+        )
+
+    return {
+        ANY_KEY: {
+            inputs.BUTTON_ROBOT_BLUE: button(tap=head.toggle_hotspot, hold=head.toggle_ros2_vr_connection),
+            inputs.BUTTON_ROBOT_RED: button(tap=head.next_mode, hold=head.toggle_gui_mode),
+        },
+    }
+
+
 def merge_layouts(base: dict, overrides: dict) -> dict:
     merged = {key: dict(table) for key, table in base.items()}
     for key, table in overrides.items():

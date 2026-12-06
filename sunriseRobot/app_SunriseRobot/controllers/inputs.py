@@ -7,7 +7,8 @@ They follow a standard gamepad layout (the same idea as SDL's GameController map
 say which physical control is which. Value types:
   - axes: float in [-1, 1] (the dpad is an axis too, it only takes -1, 0 or 1);
   - buttons: bool, True on press and False on release.
-A driver reports only the inputs its device has; see docs/controller_refactor_plan.md.
+A driver reports only the inputs its device has; see docs/controller_refactor_plan.md. Besides the gamepad
+names there are the robot's own two buttons, which have a layout of their own.
 """
 
 # axes
@@ -31,6 +32,10 @@ BUTTON_SELECT = 'button_select'
 BUTTON_START = 'button_start'
 BUTTON_STICK_LEFT = 'button_stick_left'
 BUTTON_STICK_RIGHT = 'button_stick_right'
+
+# the two push buttons on the robot's body (gpio/robot_buttons.py), named by the colour of their signal cable
+BUTTON_ROBOT_BLUE = 'button_robot_blue'
+BUTTON_ROBOT_RED = 'button_robot_red'
 
 ALL_INPUTS = frozenset(value for name, value in dict(globals()).items()
                        if name.startswith(('STICK_', 'DPAD_', 'BUTTON_')))

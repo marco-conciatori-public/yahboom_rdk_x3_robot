@@ -12,7 +12,7 @@ import global_constants as gc
 from robot_body import RobotBody
 from robot_head import RobotHead
 from gpio.led_3_pin import Led3Pin
-from gpio.button_2_pin import Button2Pin
+from gpio.robot_buttons import RobotButtons
 from physical_accessories.arm import Arm
 from physical_accessories.oled import Oled
 from physical_accessories.light import Light
@@ -20,7 +20,8 @@ from physical_accessories.headlight import Headlight
 from controllers.ps2_controller import PS2Controller
 from controllers.controller_loop import ControllerLoop
 from controllers.adapters import HoldWatcher, SharedCooldowns
-from controllers.bindings import Bindings, gamepad_layout, quest_layout
+from controllers import inputs
+from controllers.bindings import Bindings, gamepad_layout, quest_layout, robot_buttons_layout
 from controllers.meta_quest_3_controller import MetaQuest3Controller
 from ros2 import ros2_processes
 from ros2.vr_audio_publisher import VrAudioPublisher
@@ -70,9 +71,9 @@ def main_loop(**kwargs):
         verbose=parameters['verbose'],
     )
 
-    # leave the robot dark and still when the app stops: nothing else resets the motors and lights (whether the
-    # motor board times out a command on its own is not known). Run newest first, so the motors stop before the
-    # slower I2C lights go off.
+    # leave the robot dark and still when the app stops: nothing else resets the motors and lights (the motor board
+    # keeps its last speed for good; crashes and kills are covered by stop_motors.py, run by systemd). Run newest
+    # first, so the motors stop before the slower I2C lights go off.
     app_shutdown.register('internal lights', internal_light.stop)
     app_shutdown.register('status LED', lambda: led_3_pin.set_color(gc.POWER_OFF))
     if headlight is not None:
@@ -83,42 +84,6 @@ def main_loop(**kwargs):
         robot_head.set_movement(speed_x=0, speed_y=0, speed_z=0)
         robot_body.set_car_motion(v_x=0, v_y=0, v_z=0)
     app_shutdown.register('motors', stop_motors)
-
-    # PHYSICAL GPIO BUTTONS ON THE ROBOT
-    # 2-PIN BUTTON (blue-black cables)
-    #    with short click: toggle hotspot
-    #    with long click: toggle ros2 vr connection
-    button_2_pin_bb_listener_kwargs = {
-            'control_cable': gc.BLUE_CABLE_01,
-            # 'callback_short_click': robot_head.toggle_hotspot,
-            'callback_short_click': utils.test_button_bb_short_click,
-            # 'callback_long_click': robot_head.toggle_ros2_vr_connection,
-            'callback_long_click': utils.test_button_bb_long_click,
-            'button_press_required_time': robot_head.button_press_required_time,
-    }
-    thread_button_2_pin_bb = threading.Thread(
-        target=task_button_2_pin_listener,
-        name='task_button_2_pin_bb_listener',
-        kwargs=button_2_pin_bb_listener_kwargs,
-    )
-    thread_button_2_pin_bb.start()
-    # 2-PIN BUTTON (red-black cables)
-    #    with short click: next mode
-    #    with long click: toggle GUI mode
-    button_2_pin_rb_listener_kwargs = {
-            'control_cable': gc.RED_CABLE_02,
-            # 'callback_short_click': robot_head.next_mode,
-            'callback_short_click': utils.test_button_rb_short_click,
-            # 'callback_long_click': robot_head.toggle_gui_mode,
-            'callback_long_click': utils.test_button_rb_long_click,
-            'button_press_required_time': robot_head.button_press_required_time,
-    }
-    thread_button_2_pin_rb = threading.Thread(
-        target=task_button_2_pin_listener,
-        name='task_button_2_pin_rb_listener',
-        kwargs=button_2_pin_rb_listener_kwargs,
-    )
-    thread_button_2_pin_rb.start()
 
     # ARM
     try:
@@ -177,6 +142,23 @@ def main_loop(**kwargs):
         kwargs=vr_controller_kwargs,
     )
     thread_vr_controller.start()
+
+    # THE TWO PUSH BUTTONS ON THE ROBOT'S BODY: one more controller, with its own layout
+    # (controllers/bindings.robot_buttons_layout: blue = hotspot / ROS2 VR, red = next mode / GUI)
+    robot_buttons_kwargs = {
+        'robot_head': robot_head,
+        'robot_body': robot_body,
+        'arm': arm,
+        'hold_watcher': hold_watcher,
+        'cooldowns': cooldowns,
+        'verbose': parameters['verbose'],
+    }
+    thread_robot_buttons = threading.Thread(
+        target=task_robot_buttons,
+        name='task_robot_buttons',
+        kwargs=robot_buttons_kwargs,
+    )
+    thread_robot_buttons.start()
 
     audio_from_vr_kwargs = {
         'robot_head': robot_head,
@@ -500,15 +482,27 @@ def task_audio_to_app(**kwargs):
         thread_health.report_exception(exception=e, message='Audio to app error')
 
 
-def task_button_2_pin_listener(**kwargs):
+# the two push buttons on the robot's body
+def task_robot_buttons(**kwargs):
     thread_health.register()
     try:
-        button_2_pin = Button2Pin(**kwargs)
-        while True:
-            thread_health.beat()
-            button_2_pin.press_listener()
+        bindings = Bindings(
+            robot_head=kwargs['robot_head'],
+            robot_body=kwargs['robot_body'],
+            arm=kwargs['arm'],
+            hold_watcher=kwargs['hold_watcher'],
+            cooldowns=kwargs['cooldowns'],
+            layout=robot_buttons_layout,
+            verbose=kwargs['verbose'],
+        )
+        robot_buttons = RobotButtons(
+            bindings=bindings,
+            buttons={gc.BLUE_CABLE_01: inputs.BUTTON_ROBOT_BLUE, gc.RED_CABLE_02: inputs.BUTTON_ROBOT_RED},
+            verbose=kwargs['verbose'],
+        )
+        robot_buttons.run()
     except Exception as e:
-        thread_health.report_exception(exception=e, message='Button listener error')
+        thread_health.report_exception(exception=e, message='Robot buttons error')
 
 
 # oled screen

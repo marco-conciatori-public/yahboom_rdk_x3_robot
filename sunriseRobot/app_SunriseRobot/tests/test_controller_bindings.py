@@ -9,8 +9,8 @@ The sections "new in step 2" and "new in step 4" test what has no counterpart in
 
 Inputs use the logical gamepad vocabulary of the plan (stick_left_x, dpad_x, button_south, ...).
 
-Nothing robot-specific is needed: args (yaml), utils (cv2, ultralytics) and the ROS2 listeners are
-replaced by stubs, and time is a fake clock. Run it with
+Nothing robot-specific is needed: args (yaml), utils (cv2, ultralytics), the ROS2 listeners, Hobot.GPIO and
+thread_health are replaced by stubs, and time is a fake clock. Run it with
     python -m pytest tests/test_controller_bindings.py
 or run this file directly (IDE Run button); it works from any working directory.
 """
@@ -43,6 +43,7 @@ TEST_CONFIGS = {
     },
     'controller_loop.yaml': {'verbose': 0, 'loop_sleep_time': 0.02, 'min_allowed_distance': [0.2, 0.4]},
     'lidar_listener.yaml': {'verbose': 0},
+    'robot_buttons.yaml': {'verbose': 0, 'poll_interval': 0.02, 'debounce_time': 0.05},
 }
 BUTTON_COOLDOWN = TEST_CONFIGS['controller_bindings.yaml']['button_cooldown']
 HOLD_TIME = 2.0  # robot_head.button_press_required_time in these tests
@@ -68,6 +69,37 @@ class StubVrControllerListener(object):
         pass
 
 
+class FakeGPIO(types.ModuleType):
+    """Replaces Hobot.GPIO: the test sets the pin levels (1 = released, pulled up; 0 = pressed)."""
+    BOARD = 'BOARD'
+    IN = 'IN'
+    LOW = 0
+    HIGH = 1
+
+    def __init__(self):
+        super().__init__('Hobot.GPIO')
+        self.levels = {}
+        self.mode = None
+
+    def getmode(self):
+        return self.mode
+
+    def setmode(self, mode):
+        self.mode = mode
+
+    def setup(self, pin, direction):
+        self.levels.setdefault(pin, self.HIGH)
+
+    def input(self, pin):
+        return self.levels[pin]
+
+    def cleanup(self, pins=None):
+        pass
+
+
+fake_gpio = FakeGPIO()
+
+
 def _import_controllers():
     stubs = {
         'args': types.ModuleType('args'),
@@ -81,11 +113,18 @@ def _import_controllers():
     stubs['ros2'].__path__ = []
     stubs['ros2.vr_controller_listener'].ThreadedVrControllerListener = StubVrControllerListener
     stubs['ros2.lidar_listener'].ThreadedLidarListener = None  # the lidar stays off in these tests
+    stubs['Hobot'] = types.ModuleType('Hobot')
+    stubs['Hobot'].__path__ = []
+    stubs['Hobot'].GPIO = fake_gpio
+    stubs['Hobot.GPIO'] = fake_gpio
+    stubs['thread_health'] = types.ModuleType('thread_health')
+    stubs['thread_health'].beat = lambda name=None: None
 
     saved = {name: sys.modules.get(name) for name in stubs}
     sys.modules.update(stubs)
     try:
         from controllers import adapters, bindings, controller_loop, ps2_controller, meta_quest_3_controller
+        from gpio import robot_buttons
     finally:
         # the controller modules keep their references to the stubs; nothing else sees them
         for name, module in saved.items():
@@ -93,10 +132,11 @@ def _import_controllers():
                 sys.modules.pop(name, None)
             else:
                 sys.modules[name] = module
-    return adapters, bindings, controller_loop, ps2_controller, meta_quest_3_controller
+    return adapters, bindings, controller_loop, ps2_controller, meta_quest_3_controller, robot_buttons
 
 
-adapters, bindings, controller_loop, ps2_controller, meta_quest_3_controller = _import_controllers()
+(adapters, bindings, controller_loop, ps2_controller, meta_quest_3_controller,
+ robot_buttons) = _import_controllers()
 
 
 # ----------------------------------------------------------------------------------------------------------
@@ -114,6 +154,9 @@ class FakeClock(object):
         self.now = 1000.0
 
     def time(self):
+        return self.now
+
+    def monotonic(self):
         return self.now
 
     def sleep(self, seconds):
@@ -156,6 +199,13 @@ MODES = {
 }
 
 
+LAYOUTS = {
+    'ps2': bindings.gamepad_layout,
+    'quest': bindings.quest_layout,
+    'robot_buttons': bindings.robot_buttons_layout,
+}
+
+
 class Rig(object):
     """A fake robot (head, body, arm, lights) and a fake clock, shared by any number of controllers."""
 
@@ -164,6 +214,7 @@ class Rig(object):
         self.clock = FakeClock()
         adapters.time = self.clock
         controller_loop.time = self.clock
+        robot_buttons.time = self.clock
 
         self.body = FakePart(self.log, 'body')
         self.light = FakePart(self.log, 'light')
@@ -197,7 +248,7 @@ class Rig(object):
         # ENTRY POINT: how a controller is attached to the robot
         return bindings.Bindings(
             robot_head=self.head, robot_body=self.body, arm=self.arm, hold_watcher=self.hold_watcher,
-            cooldowns=self.cooldowns, layout=bindings.quest_layout if source == 'quest' else bindings.gamepad_layout,
+            cooldowns=self.cooldowns, layout=LAYOUTS[source],
         )
 
     def loop(self):
@@ -653,6 +704,104 @@ def test_next_sub_mode_from_a_sub_mode_not_allowed():
 
 def test_next_sub_mode_without_the_arm_stays_in_wheels():
     assert mode_cycling.next_allowed([gc.SUB_MODE_WHEELS], gc.SUB_MODE_WHEELS, QUEST_ALLOWED) == gc.SUB_MODE_WHEELS
+
+
+# ----------------------------------------------------------------------------------------------------------
+# the robot's own two buttons: layout and driver (gpio/robot_buttons.py)
+# ----------------------------------------------------------------------------------------------------------
+
+ROBOT_BUTTON_ACTIONS = {
+    # input: (short press, long press)
+    'button_robot_blue': ('head.toggle_hotspot', 'head.toggle_ros2_vr_connection'),
+    'button_robot_red': ('head.next_mode', 'head.toggle_gui_mode'),
+}
+
+
+def test_robot_buttons_short_and_long_press_in_every_mode():
+    for mode in ALL_MODES:
+        for input_name, (short_action, long_action) in ROBOT_BUTTON_ACTIONS.items():
+            rig = Rig(mode)
+            buttons = rig.controller('robot_buttons')
+            send(buttons, input_name, True)
+            send(buttons, input_name, False)
+            assert rig.take_log() == [call('led.set_color', gc.ORANGE), call('led.set_color', gc.POWER_OFF),
+                                      call(short_action)], (mode, input_name)
+            rig.clock.advance(1)
+            send(buttons, input_name, True)
+            rig.clock.advance(HOLD_TIME)
+            send(buttons, input_name, False)
+            assert rig.take_log()[-1] == call(long_action), (mode, input_name)
+
+
+def test_robot_buttons_long_press_feedback():
+    rig = Rig('W')
+    buttons = rig.controller('robot_buttons')
+    loop = rig.loop()
+    send(buttons, 'button_robot_red', True)
+    rig.take_log()
+    rig.clock.advance(HOLD_TIME)
+    loop.update_robot_loop()
+    assert [entry for entry in rig.take_log() if entry[0] in ('led.set_color', 'body.set_beep')] == [
+        call('led.set_color', gc.GREEN), call('body.set_beep', gc.SHORT_BEEP)]
+
+
+def test_robot_buttons_do_not_answer_gamepad_inputs():
+    rig = Rig('W')
+    buttons = rig.controller('robot_buttons')
+    for input_name in ('button_select', 'button_south', 'stick_left_x'):
+        send(buttons, input_name, True if input_name.startswith('button') else 0.5)
+    assert rig.take_log() == []
+
+
+BLUE_PIN, RED_PIN = 16, 18
+
+
+def _robot_buttons_driver(rig):
+    fake_gpio.levels = {BLUE_PIN: 1, RED_PIN: 1}
+    log = []
+    driver = robot_buttons.RobotButtons(
+        bindings=FakePart(log, 'buttons'),
+        buttons={BLUE_PIN: 'button_robot_blue', RED_PIN: 'button_robot_red'},
+    )
+    return driver, log
+
+
+def _feed(rig, driver, pin, levels, step=0.02):
+    """Set the pin to each level in turn, one poll every `step` seconds."""
+    for level in levels:
+        fake_gpio.levels[pin] = level
+        driver.poll()
+        rig.clock.advance(step)
+
+
+def test_robot_buttons_driver_one_press_is_one_press_and_one_release():
+    # the old driver only saw falling edges and took the second press for the release of the first
+    rig = Rig()
+    driver, log = _robot_buttons_driver(rig)
+    _feed(rig, driver, BLUE_PIN, [0] * 10 + [1] * 10)
+    assert driver_inputs(log) == [('button_robot_blue', True), ('button_robot_blue', False)]
+
+
+def test_robot_buttons_driver_ignores_contact_bounce():
+    rig = Rig()
+    driver, log = _robot_buttons_driver(rig)
+    # bouncing on press and on release (changes shorter than the 50 ms debounce), around one steady press
+    _feed(rig, driver, RED_PIN, [0, 1, 0, 1] + [0] * 10 + [1, 0, 1, 0] + [1] * 10)
+    assert driver_inputs(log) == [('button_robot_red', True), ('button_robot_red', False)]
+    # a glitch alone is not a press
+    log[:] = []
+    _feed(rig, driver, RED_PIN, [0, 0, 1] + [1] * 5)
+    assert driver_inputs(log) == []
+
+
+def test_robot_buttons_driver_button_held_at_start_is_not_a_press():
+    rig = Rig()
+    fake_gpio.levels = {BLUE_PIN: 0, RED_PIN: 1}
+    log = []
+    driver = robot_buttons.RobotButtons(bindings=FakePart(log, 'buttons'), buttons={BLUE_PIN: 'button_robot_blue'})
+    _feed(rig, driver, BLUE_PIN, [0] * 10 + [1] * 10)
+    # only the release is reported, and the bindings ignore a release without its press
+    assert driver_inputs(log) == [('button_robot_blue', False)]
 
 
 # ----------------------------------------------------------------------------------------------------------
