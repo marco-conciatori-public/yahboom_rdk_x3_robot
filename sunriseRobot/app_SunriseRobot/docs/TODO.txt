@@ -32,9 +32,8 @@ a wi-fi network.
 
 AUTONOMOUS MODE (VISION)
 - When in autonomous mode (vision), when the lidar is connected, when the target is found, when it is close enough
-(basically when the current robot emits a beep):
+(basically when the current robot emits a beep, and since 2026-12-06 returns to user controlled mode):
     - If the speakers are connected, play a short victory tune.
-    - Exit autonomous mode and return to user controlled mode (wheels).
 
 AUTONOMOUS MODE (SOUND)
 - If autonomous mode (sound) only reacts to voices, it should fix the problem of hearing and going towards its own

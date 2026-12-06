@@ -86,6 +86,7 @@ class VisionAgent(object):
         )
         self.target_distance = self.lidar_parameters['response_dist']
         self.target_reached_distance = parameters['target_reached_distance']
+        self.user_mode_on_target_reached = parameters['user_mode_on_target_reached']
 
         # tri cable led
         self.led_3_pin = robot_head.led_3_pin
@@ -258,7 +259,10 @@ class VisionAgent(object):
                         self.speed_x = 0
                         # target reached!
                         if self.verbose >= 1:
-                            print('Target reached!')
+                            print(f'Target reached! ({int(self.target_distance * 100)} cm)')
+                        if self.user_mode_on_target_reached:
+                            self._return_to_user_mode()
+                            return
                         if self.use_led_3_pin:
                             self.led_3_pin.set_color(gc.GREEN)
                         self.robot_body.set_beep(gc.LONG_BEEP)
@@ -346,11 +350,16 @@ class VisionAgent(object):
         frame_time = result['frame_time']
         now = time.monotonic()
         speed_x, speed_z, state = self._tracking_command(target_info=target_info, now=now)
-        self._send_motion(speed_x=speed_x, speed_z=speed_z)
-        self._set_tracking_state(state)
         if self.verbose >= 2:
             print(f'[tracking] {state}  x={target_info["distance_from_center_x"]:+.2f}  '
                   f'forward={speed_x:.2f}  steer={speed_z:+.2f}  frame age={(now - frame_time) * 1000:.0f} ms')
+        if state == TARGET_REACHED and self.user_mode_on_target_reached:
+            if self.verbose >= 1:
+                print(f'Target reached! ({int(self.target_distance * 100)} cm)')
+            self._return_to_user_mode()
+            return
+        self._send_motion(speed_x=speed_x, speed_z=speed_z)
+        self._set_tracking_state(state)
 
     def _tracking_command(self, target_info: dict, now: float) -> tuple:
         # proportional steering: the farther the target is from the image centre, the faster the robot turns,
@@ -397,6 +406,13 @@ class VisionAgent(object):
             if self.verbose >= 1:
                 print(f'Target reached! ({int(self.target_distance * 100)} cm)')
             self.robot_body.set_beep(gc.LONG_BEEP)
+
+    def _return_to_user_mode(self) -> None:
+        # the job is done: stop and hand the robot back to the user (wheels), with the long "target reached" beep
+        # instead of the mode change one. The next autonomous_behavior call sees the new mode and deactivates the
+        # agent (camera / worker, lidar listener, headlight).
+        self.set_zero_speed()
+        self.robot_head.set_mode(gc.MODE_USER_CONTROLLED, only_from=gc.MODE_AUTONOMOUS_VISION, beep=gc.LONG_BEEP)
 
     def _send_motion(self, speed_x: float, speed_z: float) -> None:
         self.speed_x = speed_x

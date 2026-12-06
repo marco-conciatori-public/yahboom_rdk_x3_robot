@@ -64,3 +64,6 @@ video_capture_kwargs:
 #    raw_height: 1080
 
 target_reached_distance: 0.4
+# when the target is reached, go back to the user-controlled mode (wheels); False: stop and stay in vision mode,
+# moving again if the target moves away
+user_mode_on_target_reached: True

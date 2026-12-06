@@ -201,6 +201,20 @@ class RobotHead:
                     self.robot_sub_mode = self.robot_sub_mode_dict[self.robot_mode][0]
 
     def next_mode(self) -> None:
+        with self.state_lock:
+            self.set_mode(self.robot_mode_list[
+                (self.robot_mode_list.index(self.robot_mode) + 1) % len(self.robot_mode_list)
+            ])
+
+    def set_mode(self, mode: str, only_from: str = None, beep: int = gc.MEDIUM_BEEP) -> bool:
+        """
+        Switch to `mode`, with the mode and sub-mode callbacks and a beep, as next_mode does.
+        :param mode: one of robot_mode_list.
+        :param only_from: switch only if the robot is still in this mode (e.g. the vision agent leaving its own
+            mode must not undo a mode change the user made in the meantime).
+        :param beep: beep length in ms to notify the user.
+        :return: whether the switch happened.
+        """
         if self.verbose >= 3:
             print(f'Switching from {self.robot_mode} ({self.robot_sub_mode}) mode')
         # The whole transition is held under the lock, callbacks included, not just the assignment of
@@ -209,13 +223,13 @@ class RobotHead:
         # already left, leaving the hardware (arm rigid state, lights) configured for the wrong mode. The
         # callbacks are short (they set fields and send a few UART frames), so the lock is never held long.
         with self.state_lock:
+            if mode not in self.robot_mode_list or (only_from is not None and self.robot_mode != only_from):
+                return False
             self.led_3_pin.set_color(gc.POWER_OFF)
             self.internal_light.stop()
             previous_mode = self.robot_mode
             previous_sub_mode = self.robot_sub_mode
-            self.robot_mode = self.robot_mode_list[
-                (self.robot_mode_list.index(self.robot_mode) + 1) % len(self.robot_mode_list)
-            ]
+            self.robot_mode = mode
             if self.robot_mode in self.robot_sub_mode_dict:
                 self.robot_sub_mode = self.robot_sub_mode_dict[self.robot_mode][0]
             else:
@@ -251,9 +265,10 @@ class RobotHead:
                         callback()
 
             # notify the user about the mode change
-            self.robot_body.set_beep(gc.MEDIUM_BEEP)
+            self.robot_body.set_beep(beep)
         if self.verbose >= 1:
             print(f'Switching to {self.robot_mode} ({self.robot_sub_mode}) mode')
+        return True
 
     def next_sub_mode(self, allowed=None) -> None:
         """
