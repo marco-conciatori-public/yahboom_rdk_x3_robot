@@ -501,24 +501,13 @@ def task_button_2_pin_listener(**kwargs):
 def task_screen(**kwargs):
     thread_health.register()
     try:
-        oled = Oled(clear=False, **kwargs)
+        oled = Oled(**kwargs)
         # blank and switch off the screen when the app stops, instead of leaving the last status frozen on it
         app_shutdown.register('OLED', oled.close)
-        while True:
-            state = oled.main_program()
-            if oled.closed:
-                break  # the app is stopping
-            oled.clear(refresh=True)
-            if not state:
-                del oled
-                warnings.warn('Oled error. Oled deactivated')
-                thread_health.mark_stopped(reason='OLED deactivated')
-                break
-            print('Oled cleared')
-            time.sleep(2)
+        # returns when the app stops, or at once if no screen is fitted; I2C errors are retried inside
+        oled.run()
     except Exception as e:
-        thread_health.report_exception(exception=e, message='Oled error')
-        del oled
+        thread_health.report_exception(exception=e, message='OLED error')
 
 
 if __name__ == '__main__':

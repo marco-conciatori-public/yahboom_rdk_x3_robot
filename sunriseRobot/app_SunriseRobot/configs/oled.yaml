@@ -1,0 +1,16 @@
+# Verbosity levels
+# 0: errors only
+# 1: errors and important information
+# 2: more information
+# 3: debug
+verbose: 1
+
+# I2C bus of the 128x32 SSD1306 screen on the expansion board
+i2c_bus: 0
+
+# seconds between two updates of the screen
+refresh_interval: 2
+
+# after an I2C error (e.g. a loose cable or a glitch on the bus) the screen is re-initialised every this many
+# seconds until it answers again; the error is logged once, and the recovery once
+retry_interval: 5
