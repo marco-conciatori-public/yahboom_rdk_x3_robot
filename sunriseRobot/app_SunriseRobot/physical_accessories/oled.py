@@ -8,6 +8,7 @@ Three parts:
   it: the screen is re-initialised every retry_interval seconds until it answers again.
 """
 import time
+import errno
 import socket
 import threading
 
@@ -73,16 +74,19 @@ class Oled:
                 self._screen = screen
                 return True
             except Exception as e:
-                if self.verbose >= 2:
+                if self.verbose >= 3:
                     print(f'OLED not answering: {type(e).__name__}: {e}')
                 self._screen = None
                 return False
 
     def show(self, lines: list) -> None:
-        """Draw up to four lines. Raises OSError on an I2C error; does nothing after close()."""
+        """Draw up to four lines. Raises OSError on an I2C error, or if the screen is not initialised (a begin()
+        that failed, e.g. while a cable is out: the caller must keep retrying begin()); does nothing after close()."""
         with self._lock:
-            if self.closed or self._screen is None:
+            if self.closed:
                 return
+            if self._screen is None:
+                raise OSError(errno.ENODEV, 'OLED screen not initialised')
             self._draw.rectangle((0, 0, WIDTH, HEIGHT), outline=0, fill=0)
             for index, line in enumerate(lines[:HEIGHT // LINE_HEIGHT]):
                 # -2: the font has 2 empty pixel rows on top, so the 4 lines fit in 32 px

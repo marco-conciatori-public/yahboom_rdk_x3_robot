@@ -235,6 +235,39 @@ def test_i2c_errors_are_retried_until_the_screen_answers_again():
     assert ('image', True) in bus.log and 'display' in bus.log
 
 
+class UnplugFor(StopAfterSleeps):
+    """The cable comes out after the first update and goes back in after `outage` retries; closes after `count`
+    sleeps."""
+
+    def __init__(self, oled, count, outage):
+        super().__init__(oled, count)
+        self.outage = outage
+
+    def sleep(self, seconds):
+        if len(self.sleeps) == 0:
+            bus.answering = False  # unplugged: display and begin both fail
+        elif len(self.sleeps) == self.outage:
+            bus.answering = True  # plugged back in
+        super().sleep(seconds)
+
+
+def test_screen_comes_back_after_a_cable_was_out():
+    # found on the robot (2026-12-07): with the cable still out, the re-initialisation failed too, the next update
+    # then did nothing without an error, the loop took that as "working again" and never re-initialised again
+    oled = make_oled()
+    clock = UnplugFor(oled, count=6, outage=3)
+    oled_module.time = clock
+    try:
+        oled.run()
+    finally:
+        oled_module.time = __import__('time')
+    # update, then failures every retry interval while out, then updates again
+    assert clock.sleeps == [2, 5, 5, 5, 2, 2], clock.sleeps
+    assert bus.log.count('begin') == 2  # the start, and the re-initialisation once the cable is back
+    assert bus.log[-1] == 'display' or bus.log[-1] == ('command', DISPLAYOFF)
+    assert health.calls == [('record_exception', 'OLED I2C error, retrying')]
+
+
 def test_no_screen_fitted_stops_the_thread_quietly():
     oled = make_oled()
     bus.answering = False
