@@ -70,6 +70,20 @@ def main_loop(**kwargs):
         verbose=parameters['verbose'],
     )
 
+    # leave the robot dark and still when the app stops: nothing else resets the motors and lights (whether the
+    # motor board times out a command on its own is not known). Run newest first, so the motors stop before the
+    # slower I2C lights go off.
+    app_shutdown.register('internal lights', internal_light.stop)
+    app_shutdown.register('status LED', lambda: led_3_pin.set_color(gc.POWER_OFF))
+    if headlight is not None:
+        app_shutdown.register('headlight', headlight.turn_off)
+
+    def stop_motors():
+        # the target speed too, or the controller loop would resend the old one within 20 ms
+        robot_head.set_movement(speed_x=0, speed_y=0, speed_z=0)
+        robot_body.set_car_motion(v_x=0, v_y=0, v_z=0)
+    app_shutdown.register('motors', stop_motors)
+
     # PHYSICAL GPIO BUTTONS ON THE ROBOT
     # 2-PIN BUTTON (blue-black cables)
     #    with short click: toggle hotspot
