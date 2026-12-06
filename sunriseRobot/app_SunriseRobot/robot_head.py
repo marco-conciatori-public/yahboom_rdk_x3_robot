@@ -9,6 +9,7 @@ from collections import deque
 import args
 import utils
 import hotspot
+import mode_cycling
 import global_constants as gc
 from ros2 import ros2_processes
 
@@ -254,7 +255,11 @@ class RobotHead:
         if self.verbose >= 1:
             print(f'Switching to {self.robot_mode} ({self.robot_sub_mode}) mode')
 
-    def next_sub_mode(self) -> None:
+    def next_sub_mode(self, allowed=None) -> None:
+        """
+        Switch to the next sub-mode of the current mode. With `allowed` (a collection of sub-modes), skip the
+        ones not in it: a controller that cannot use a sub-mode never selects it (the Quest has no FK).
+        """
         if self.verbose >= 3:
             print(f'Switching from {self.robot_sub_mode} sub mode')
         # Held under the same lock as next_mode, and for the same reason: this is a read-modify-write on
@@ -274,9 +279,8 @@ class RobotHead:
             current_sub_mode_list = self.robot_sub_mode_dict[self.robot_mode]
             if current_sub_mode_list is not None and len(current_sub_mode_list) > 0:
                 previous_sub_mode = self.robot_sub_mode
-                self.robot_sub_mode = current_sub_mode_list[
-                    (current_sub_mode_list.index(self.robot_sub_mode) + 1) % len(current_sub_mode_list)
-                ]
+                self.robot_sub_mode = mode_cycling.next_allowed(current_sub_mode_list, self.robot_sub_mode,
+                                                                allowed=allowed)
                 # if the sub mode also have callbacks to call at the start and end, call them. But only if the sub
                 # mode has actually changed. For example if the list has only 1 element, the callbacks should not be
                 # called, because the robot was already in the same sub mode. Or if the new sub mode fails to be set

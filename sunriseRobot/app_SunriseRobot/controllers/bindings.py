@@ -138,12 +138,20 @@ def _arm_layout(bindings) -> dict:
     }
 
 
+# The Quest has too few inputs to drive the arm servo by servo, so it never selects FK (plan, Decisions).
+QUEST_SUB_MODES = (WHEELS, ARM_IK)
+
+
 def quest_layout(bindings) -> dict:
     """VR / mobile app controller (the /vr_controller topic): the gamepad layout with a few differences."""
-    return merge_layouts(gamepad_layout(bindings), {
+    head = bindings.robot_head
+    layout = merge_layouts(gamepad_layout(bindings), {
         ANY_KEY: {
             # push-to-talk records the app's mic, not the robot's
             inputs.BUTTON_SOUTH: _voice(bindings, 'app'),
+            # select skips the sub-modes the Quest does not use; a long press still changes mode
+            inputs.BUTTON_SELECT: TapOrHold(tap=partial(head.next_sub_mode, allowed=QUEST_SUB_MODES),
+                                            hold=head.next_mode, hold_time=bindings.hold_time),
         },
         (USER, WHEELS): {
             # PS2 only: the hotspot and ROS2 toggles would cut the app's own connection to the robot
@@ -151,7 +159,17 @@ def quest_layout(bindings) -> dict:
             inputs.BUTTON_L1: None,  # hotspot
             inputs.BUTTON_R1: None,  # ROS2
         },
+        (AUTONOMOUS_VISION, ANY): {
+            # no dpad on the Quest: flicks of the right stick (unused in this mode) do what the PS2 arrows do
+            inputs.STICK_RIGHT_X: Flick(pos=head.next_target, neg=head.previous_target,
+                                        threshold=bindings.flick_threshold),
+            inputs.STICK_RIGHT_Y: Flick(pos=head.next_vision_model, neg=head.previous_vision_model,
+                                        threshold=bindings.flick_threshold),
+        },
     })
+    # in FK (selected by the PS2 pad) the Quest keeps only its global bindings: select, speed, push-to-talk
+    layout.pop((USER, ARM_FK), None)
+    return layout
 
 
 def merge_layouts(base: dict, overrides: dict) -> dict:

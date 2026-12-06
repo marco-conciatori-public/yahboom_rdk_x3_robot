@@ -5,7 +5,7 @@ They pinned down what the controller code did before the refactor, input by inpu
 the refactor can be checked against them: steps 1 and 2 kept every expectation unchanged, only the
 fakes and the few helpers marked "ENTRY POINT" below changed. Steps 3 and 4 changed behaviour on purpose,
 and the affected expectations say so ("changed in step n").
-The section "new in step 2" tests what the bindings added, with no counterpart in the old code.
+The sections "new in step 2" and "new in step 4" test what has no counterpart in the old code.
 
 Inputs use the logical gamepad vocabulary of the plan (stick_left_x, dpad_x, button_south, ...).
 
@@ -27,6 +27,7 @@ if str(APP_FOLDER) not in sys.path:
     sys.path.insert(0, str(APP_FOLDER))
 
 import global_constants as gc  # noqa: E402  (plain constants, no dependencies)
+import mode_cycling  # noqa: E402  (no dependencies)
 
 
 # ----------------------------------------------------------------------------------------------------------
@@ -248,18 +249,28 @@ PRESS_RELEASE_NOTHING = [(True, []), (False, [])]
 CASES = [
     # left stick
     (BOTH, ('W',), 'stick_left_x', [(0.5, [call('head.set_movement', speed_y=0.5)])]),
-    (BOTH, ('FK',), 'stick_left_x', [(0.5, [call('arm.update_speed_fk', servo_id=0, value=-0.5)])]),
+    (PS2, ('FK',), 'stick_left_x', [(0.5, [call('arm.update_speed_fk', servo_id=0, value=-0.5)])]),
+    (QUEST, ('FK',), 'stick_left_x', [(0.5, [])]),  # changed in step 4: no FK on the Quest
     (BOTH, ('IK',), 'stick_left_x', [(0.5, [call('arm.update_speed_ik', value_x=0.5)])]),
     (BOTH, ('AV',), 'stick_left_x', [(0.5, [])]),
     (BOTH, ('W',), 'stick_left_y', [(0.5, [call('head.set_movement', speed_x=0.5)])]),
-    (BOTH, ('FK',), 'stick_left_y', [(0.5, [call('arm.update_speed_fk', servo_id=1, value=-0.5)])]),
+    (PS2, ('FK',), 'stick_left_y', [(0.5, [call('arm.update_speed_fk', servo_id=1, value=-0.5)])]),
+    (QUEST, ('FK',), 'stick_left_y', [(0.5, [])]),
     (BOTH, ('IK',), 'stick_left_y', [(0.5, [call('arm.update_speed_ik', value_y=0.5)])]),
     (BOTH, ('AV',), 'stick_left_y', [(0.5, [])]),
     # right stick
     (BOTH, ('W',), 'stick_right_x', [(0.5, [call('head.set_movement', speed_z=0.5)])]),
-    (BOTH, ARM, 'stick_right_x', [(0.5, [call('arm.update_speed_fk', servo_id=4, value=0.5)])]),
-    (BOTH, ('AV',), 'stick_right_x', [(0.5, [])]),
-    (BOTH, ('W', 'FK', 'AV'), 'stick_right_y', [(0.5, [])]),
+    (PS2, ARM, 'stick_right_x', [(0.5, [call('arm.update_speed_fk', servo_id=4, value=0.5)])]),
+    (QUEST, ('IK',), 'stick_right_x', [(0.5, [call('arm.update_speed_fk', servo_id=4, value=0.5)])]),
+    (QUEST, ('FK',), 'stick_right_x', [(0.5, [])]),
+    (PS2, ('AV',), 'stick_right_x', [(0.5, [])]),
+    # changed in step 4: the Quest has no dpad, so right stick flicks cycle target and vision model
+    (QUEST, ('AV',), 'stick_right_x', [(0.3, []), (0.8, [call('head.next_target')]), (1.0, []), (0.1, []),
+                                       (-0.8, [call('head.previous_target')])]),
+    (BOTH, ('W', 'FK'), 'stick_right_y', [(0.5, [])]),
+    (PS2, ('AV',), 'stick_right_y', [(0.5, [])]),
+    (QUEST, ('AV',), 'stick_right_y', [(0.8, [call('head.next_vision_model')]), (0.0, []),
+                                       (-0.8, [call('head.previous_vision_model')])]),
     (BOTH, ('IK',), 'stick_right_y', [(0.5, [call('arm.update_speed_ik', value_z=-0.5)])]),
     # dpad (PS2 arrows, reported as an axis that is -1, 0 or 1)
     (PS2, ('W',), 'dpad_x', [(1.0, [call('head.set_movement', speed_y=1.0)])]),
@@ -289,21 +300,33 @@ CASES = [
     # l1 / r1
     (PS2, ('W',), 'button_l1', [(True, [call('head.toggle_hotspot')]), (False, [])]),
     (QUEST, ('W',), 'button_l1', PRESS_RELEASE_NOTHING),
-    (BOTH, ARM, 'button_l1', [(True, [call('arm.update_speed_fk', servo_id=5, value=-1)]),
-                              (False, [call('arm.update_speed_fk', servo_id=5, value=0)])]),
+    (PS2, ARM, 'button_l1', [(True, [call('arm.update_speed_fk', servo_id=5, value=-1)]),
+                             (False, [call('arm.update_speed_fk', servo_id=5, value=0)])]),
+    (QUEST, ('IK',), 'button_l1', [(True, [call('arm.update_speed_fk', servo_id=5, value=-1)]),
+                                   (False, [call('arm.update_speed_fk', servo_id=5, value=0)])]),
+    (QUEST, ('FK',), 'button_l1', PRESS_RELEASE_NOTHING),
     (BOTH, ('AV',), 'button_l1', PRESS_RELEASE_NOTHING),
     (PS2, ('W',), 'button_r1', [(True, [call('head.toggle_ros2_vr_connection')]), (False, [])]),
     (QUEST, ('W',), 'button_r1', PRESS_RELEASE_NOTHING),
-    (BOTH, ARM, 'button_r1', [(True, [call('arm.update_speed_fk', servo_id=5, value=1)]),
-                              (False, [call('arm.update_speed_fk', servo_id=5, value=0)])]),
+    (PS2, ARM, 'button_r1', [(True, [call('arm.update_speed_fk', servo_id=5, value=1)]),
+                             (False, [call('arm.update_speed_fk', servo_id=5, value=0)])]),
+    (QUEST, ('IK',), 'button_r1', [(True, [call('arm.update_speed_fk', servo_id=5, value=1)]),
+                                   (False, [call('arm.update_speed_fk', servo_id=5, value=0)])]),
+    (QUEST, ('FK',), 'button_r1', PRESS_RELEASE_NOTHING),
     (BOTH, ('AV',), 'button_r1', PRESS_RELEASE_NOTHING),
     # l2 / r2: speed, every mode
     (BOTH, ALL_MODES, 'button_l2', [(True, [call('head.decrease_speed_coefficient')]), (False, [])]),
     (BOTH, ALL_MODES, 'button_r2', [(True, [call('head.increase_speed_coefficient')]), (False, [])]),
     # select: a short press changes sub-mode, every mode (long press: see test_select_*)
-    (BOTH, ALL_MODES, 'button_select', [(True, []), (False, [call('head.next_sub_mode')])]),
+    (PS2, ALL_MODES, 'button_select', [(True, []), (False, [call('head.next_sub_mode')])]),
+    # changed in step 4: the Quest's select skips the sub-modes it does not use (FK)
+    (QUEST, ALL_MODES, 'button_select', [(True, []), (False, [call('head.next_sub_mode',
+                                                                   allowed=(gc.SUB_MODE_WHEELS,
+                                                                            gc.SUB_MODE_ARM_IK))])]),
     # start: arm rigid / loose in the arm sub-modes
-    (BOTH, ARM, 'button_start', [(True, [call('arm.toggle_rigid')]), (False, [])]),
+    (PS2, ARM, 'button_start', [(True, [call('arm.toggle_rigid')]), (False, [])]),
+    (QUEST, ('IK',), 'button_start', [(True, [call('arm.toggle_rigid')]), (False, [])]),
+    (QUEST, ('FK',), 'button_start', PRESS_RELEASE_NOTHING),
     (BOTH, ('W', 'AV'), 'button_start', PRESS_RELEASE_NOTHING),
     # stick clicks: unused
     (PS2, ALL_MODES, 'button_stick_left', PRESS_RELEASE_NOTHING),
@@ -390,7 +413,7 @@ def test_arm_memory_long_press_stores_then_short_press_recalls_it():
 
 def test_arm_memory_is_per_controller():
     # decided to keep (plan, Decisions): each controller has its own slots
-    rig = Rig('FK')
+    rig = Rig('IK')
     ps2 = rig.controller('ps2')
     quest = rig.controller('quest')
     send(ps2, 'button_east', True)
@@ -524,7 +547,7 @@ def test_flick_fires_once_per_crossing_and_rearms_inside_threshold():
 
 def test_hold_timers_are_per_controller():
     # the old code kept one timer per button name, shared by all controllers
-    rig = Rig('FK')
+    rig = Rig('IK')
     ps2 = rig.controller('ps2')
     quest = rig.controller('quest')
     loop = rig.loop()
@@ -575,6 +598,61 @@ def test_layout_with_unknown_input_fails():
     except AssertionError:
         return
     raise AssertionError('a layout naming an unknown input was accepted')
+
+
+# ----------------------------------------------------------------------------------------------------------
+# new in step 4: the Quest layout
+# ----------------------------------------------------------------------------------------------------------
+
+def test_quest_in_fk_keeps_only_the_global_bindings():
+    # the PS2 pad put the robot in FK: the Quest moves nothing, but push-to-talk, speed and select still work
+    rig = Rig('FK')
+    quest = rig.controller('quest')
+    # (no north: the Quest driver never sends it, the VR app reserves that button)
+    for input_name in ('button_east', 'button_west', 'button_l1', 'button_r1', 'button_start'):
+        send(quest, input_name, True)
+        rig.clock.advance(HOLD_TIME)
+        send(quest, input_name, False)
+    assert rig.take_log() == []
+    send(quest, 'button_south', True)
+    send(quest, 'button_r2', True)
+    send(quest, 'button_select', True)
+    send(quest, 'button_select', False)
+    assert [entry[0] for entry in rig.take_log()] == [
+        'head.start_voice_session', 'head.increase_speed_coefficient', 'head.next_sub_mode']
+
+
+def test_quest_select_long_press_still_changes_mode():
+    rig = Rig('W')
+    quest = rig.controller('quest')
+    send(quest, 'button_select', True)
+    rig.clock.advance(HOLD_TIME)
+    send(quest, 'button_select', False)
+    assert rig.take_log() == [call('head.next_mode')]
+
+
+SUB_MODES = [gc.SUB_MODE_WHEELS, gc.SUB_MODE_ARM_FK, gc.SUB_MODE_ARM_IK]  # robot_head order, arm installed
+QUEST_ALLOWED = (gc.SUB_MODE_WHEELS, gc.SUB_MODE_ARM_IK)
+
+
+def test_next_sub_mode_without_restriction_cycles_all():
+    assert mode_cycling.next_allowed(SUB_MODES, gc.SUB_MODE_WHEELS) == gc.SUB_MODE_ARM_FK
+    assert mode_cycling.next_allowed(SUB_MODES, gc.SUB_MODE_ARM_FK) == gc.SUB_MODE_ARM_IK
+    assert mode_cycling.next_allowed(SUB_MODES, gc.SUB_MODE_ARM_IK) == gc.SUB_MODE_WHEELS
+
+
+def test_next_sub_mode_skips_the_ones_not_allowed():
+    assert mode_cycling.next_allowed(SUB_MODES, gc.SUB_MODE_WHEELS, QUEST_ALLOWED) == gc.SUB_MODE_ARM_IK
+    assert mode_cycling.next_allowed(SUB_MODES, gc.SUB_MODE_ARM_IK, QUEST_ALLOWED) == gc.SUB_MODE_WHEELS
+
+
+def test_next_sub_mode_from_a_sub_mode_not_allowed():
+    # the PS2 pad selected FK, the Quest presses select: on to the Quest's next one, IK
+    assert mode_cycling.next_allowed(SUB_MODES, gc.SUB_MODE_ARM_FK, QUEST_ALLOWED) == gc.SUB_MODE_ARM_IK
+
+
+def test_next_sub_mode_without_the_arm_stays_in_wheels():
+    assert mode_cycling.next_allowed([gc.SUB_MODE_WHEELS], gc.SUB_MODE_WHEELS, QUEST_ALLOWED) == gc.SUB_MODE_WHEELS
 
 
 # ----------------------------------------------------------------------------------------------------------

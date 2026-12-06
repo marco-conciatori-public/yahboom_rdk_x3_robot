@@ -2,7 +2,8 @@
 
 Split the controllers into device drivers, mode-agnostic actions and per-controller bindings, so that each
 controller can expose what its hardware actually has instead of pretending to be a PS2 gamepad.
-Status: steps 0-2 done (2026-12-02; steps 1-2 mostly tried on the robot by Marco, no problems found), steps 3-4 not started.
+Status: all steps done. Steps 0-2 on 2026-12-02 (steps 1-2 mostly tried on the robot by Marco, no problems found),
+steps 3-4 on 2026-12-06 (not yet tried on the robot).
 
 ## Why: what is wrong today
 
@@ -176,11 +177,17 @@ Each step is standalone, committed on its own, and leaves the robot working.
    in normal use: a release with no press is ignored (before: KeyError or a sub-mode change); the dpad in
    autonomous mode fires on a change of direction (before: on every non-zero event, which the PS2 only sends on
    changes anyway); a pending long-press feedback needs the exact same sub-mode (before: any arm sub-mode).
-3. **Cooldown keyed by action**, shared across controllers. (Behaviour change, small; update the tests.) Arm
-   memory stays per controller, now explicitly (`ArmMemory` per layout).
-4. **Quest layout** with `QUEST_OVERRIDES` (mapping in *Decisions*): drop FK from its allowed sub-modes, add
-   target / vision model cycling. Then update `docs/vr_controller_map_en.pptx` / `_it.pptx` (and the PS2 maps
-   if anything moved).
+3. **Cooldown keyed by action**, shared across controllers (DONE). `SharedCooldowns` (`controllers/adapters.py`):
+   one object made in `main_thread.py` and passed to every `Bindings`, keyed by the action name the layout gives
+   each `Cooldown` ('lidar toggle', 'arm rigid toggle'), with a lock. Arm memory stays per controller, now
+   explicitly (`ArmMemory` per layout).
+4. **Quest layout** with its overrides (mapping in *Decisions*) (DONE). `quest_layout` drops the `(USER, ARM_FK)`
+   table, its select calls `next_sub_mode(allowed=QUEST_SUB_MODES)` (wheels, IK), and in autonomous vision the
+   right stick flicks cycle target (X) and vision model (Y). `RobotHead.next_sub_mode(allowed=None)` picks the
+   next sub-mode with `mode_cycling.next_allowed`, a module of its own so it can be tested off the robot. The VR
+   controller maps (`docs/vr_controller_map_en.pptx` / `_it.pptx`) got a second slide listing the differences
+   from the PS2 pad; the PS2 maps did not change. The first VR slide still draws Quest Y -> PS2 Y, but the
+   driver never reports Y (the VR app uses it): the second slide says so.
 
 Verification on the robot after steps 1, 2 and 4: with both PS2 and Quest, go through wheels / FK / IK /
 autonomous vision and press every bound input; check PTT from both sources, long press feedback (LED + beep)
