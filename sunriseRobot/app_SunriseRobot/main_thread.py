@@ -18,7 +18,7 @@ from physical_accessories.light import Light
 from physical_accessories.headlight import Headlight
 from controllers.ps2_controller import PS2Controller
 from controllers.controller_loop import ControllerLoop
-from controllers.adapters import HoldWatcher
+from controllers.adapters import HoldWatcher, SharedCooldowns
 from controllers.bindings import Bindings, gamepad_layout, quest_layout
 from controllers.meta_quest_3_controller import MetaQuest3Controller
 from ros2.vr_audio_publisher import VrAudioPublisher
@@ -110,6 +110,8 @@ def main_loop(**kwargs):
     # CONTROLLER
     # long presses: started by the controller threads, timed by the controller loop
     hold_watcher = HoldWatcher(robot_head=robot_head)
+    # cooldowns (lidar toggle, arm rigid) are per action and shared by all the controllers
+    cooldowns = SharedCooldowns()
     controller_loop_kwargs = {
         'robot_body': robot_body,
         'robot_head': robot_head,
@@ -130,6 +132,7 @@ def main_loop(**kwargs):
         'robot_body': robot_body,
         'arm': arm,
         'hold_watcher': hold_watcher,
+        'cooldowns': cooldowns,
         'verbose': parameters['verbose'],
     }
     thread_ps2_controller = threading.Thread(
@@ -145,6 +148,7 @@ def main_loop(**kwargs):
         'robot_body': robot_body,
         'arm': arm,
         'hold_watcher': hold_watcher,
+        'cooldowns': cooldowns,
         'verbose': parameters['verbose'],
     }
     thread_vr_controller = threading.Thread(
@@ -282,6 +286,7 @@ def task_ps2_controller(**kwargs):
             robot_body=kwargs['robot_body'],
             arm=kwargs['arm'],
             hold_watcher=kwargs['hold_watcher'],
+            cooldowns=kwargs['cooldowns'],
             layout=gamepad_layout,
             verbose=kwargs['verbose'],
         )
@@ -314,6 +319,7 @@ def task_vr_controller(**kwargs):
             robot_body=kwargs['robot_body'],
             arm=kwargs['arm'],
             hold_watcher=kwargs['hold_watcher'],
+            cooldowns=kwargs['cooldowns'],
             layout=quest_layout,
             verbose=kwargs['verbose'],
         )

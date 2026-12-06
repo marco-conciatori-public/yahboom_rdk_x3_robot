@@ -41,7 +41,9 @@ def _voice(bindings, source: str) -> Hold:
 
 
 def _cooldown(bindings, adapter, name: str) -> Cooldown:
-    return Cooldown(adapter, seconds=bindings.button_cooldown, name=name, verbose=bindings.verbose)
+    # `name` is the action: every controller binding it shares one cooldown (bindings.cooldowns)
+    return Cooldown(adapter, seconds=bindings.button_cooldown, name=name, cooldowns=bindings.cooldowns,
+                    verbose=bindings.verbose)
 
 
 def gamepad_layout(bindings) -> dict:
@@ -162,7 +164,7 @@ def merge_layouts(base: dict, overrides: dict) -> dict:
 class Bindings(object):
     """The inputs of one controller, bound to robot actions through its layout."""
 
-    def __init__(self, robot_head, robot_body, arm, hold_watcher, layout=gamepad_layout, **kwargs):
+    def __init__(self, robot_head, robot_body, arm, hold_watcher, cooldowns, layout=gamepad_layout, **kwargs):
         parameters = args.import_args(yaml_path=gc.CONFIG_FOLDER_PATH + 'controller_bindings.yaml', **kwargs)
         self.verbose = parameters['verbose']
         self.button_cooldown = parameters['button_cooldown']
@@ -174,6 +176,8 @@ class Bindings(object):
         self.internal_light = robot_head.internal_light
         self.led_3_pin = robot_head.led_3_pin
         self.hold_watcher = hold_watcher
+        # one SharedCooldowns for all the controllers, so they cannot toggle the same action back to back
+        self.cooldowns = cooldowns
         # shared with the GPIO buttons, so it stays in robot_head.yaml
         self.hold_time = robot_head.button_press_required_time
 

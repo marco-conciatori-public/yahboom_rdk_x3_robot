@@ -3,8 +3,8 @@ Characterization tests for the controllers: step 0 of docs/controller_refactor_p
 
 They pinned down what the controller code did before the refactor, input by input and mode by mode, so
 the refactor can be checked against them: steps 1 and 2 kept every expectation unchanged, only the
-fakes and the few helpers marked "ENTRY POINT" below changed. Steps 3 and 4 change behaviour on purpose;
-update the affected expectations in the same commit (tests that will change are marked "CHANGES IN STEP n").
+fakes and the few helpers marked "ENTRY POINT" below changed. Steps 3 and 4 changed behaviour on purpose,
+and the affected expectations say so ("changed in step n").
 The section "new in step 2" tests what the bindings added, with no counterpart in the old code.
 
 Inputs use the logical gamepad vocabulary of the plan (stick_left_x, dpad_x, button_south, ...).
@@ -186,6 +186,7 @@ class Rig(object):
         self.arm.is_rigid = False
 
         self.hold_watcher = adapters.HoldWatcher(robot_head=self.head)
+        self.cooldowns = adapters.SharedCooldowns()
         self.set_mode(mode)
 
     def set_mode(self, mode):
@@ -195,7 +196,7 @@ class Rig(object):
         # ENTRY POINT: how a controller is attached to the robot
         return bindings.Bindings(
             robot_head=self.head, robot_body=self.body, arm=self.arm, hold_watcher=self.hold_watcher,
-            layout=bindings.quest_layout if source == 'quest' else bindings.gamepad_layout,
+            cooldowns=self.cooldowns, layout=bindings.quest_layout if source == 'quest' else bindings.gamepad_layout,
         )
 
     def loop(self):
@@ -468,14 +469,27 @@ def test_arm_rigid_cooldown():
     _presses_in_cooldown('FK', 'button_start', call('arm.toggle_rigid'))
 
 
-def test_cooldown_is_per_controller():
-    # CHANGES IN STEP 3: cooldown keyed by action, shared across controllers, so the second toggle is dropped
-    rig = Rig('FK')
+def test_cooldown_is_shared_by_the_controllers():
+    # changed in step 3: keyed by action, so the PS2 pad and the Quest cannot toggle the same thing back to back
+    # (before, each controller had its own cooldown and both toggles ran)
+    rig = Rig('IK')
     ps2 = rig.controller('ps2')
     quest = rig.controller('quest')
     send(ps2, 'button_start', True)
     send(quest, 'button_start', True)
-    assert rig.take_log() == [call('arm.toggle_rigid'), call('arm.toggle_rigid')]
+    assert rig.take_log() == [call('arm.toggle_rigid')]
+    rig.clock.advance(BUTTON_COOLDOWN)
+    send(quest, 'button_start', True)
+    assert rig.take_log() == [call('arm.toggle_rigid')]
+
+
+def test_cooldowns_of_different_actions_are_independent():
+    rig = Rig('IK')
+    functions = rig.controller()
+    send(functions, 'button_start', True)
+    rig.set_mode('W')
+    send(functions, 'button_west', True)
+    assert rig.take_log() == [call('arm.toggle_rigid'), call('head.toggle_lidar_listener')]
 
 
 def test_unknown_input_is_ignored():
@@ -545,7 +559,7 @@ def test_unbound_override_does_not_fall_through():
 
     rig = Rig('W')
     functions = bindings.Bindings(robot_head=rig.head, robot_body=rig.body, arm=rig.arm,
-                                  hold_watcher=rig.hold_watcher, layout=layout)
+                                  hold_watcher=rig.hold_watcher, cooldowns=rig.cooldowns, layout=layout)
     send(functions, 'button_east', True)
     assert rig.take_log() == []
     rig.set_mode('FK')
@@ -557,7 +571,7 @@ def test_layout_with_unknown_input_fails():
     rig = Rig()
     try:
         bindings.Bindings(robot_head=rig.head, robot_body=rig.body, arm=rig.arm, hold_watcher=rig.hold_watcher,
-                          layout=lambda b: {bindings.ANY_KEY: {'button_typo': adapters.Press(print)}})
+                          cooldowns=rig.cooldowns, layout=lambda b: {bindings.ANY_KEY: {'button_typo': adapters.Press(print)}})
     except AssertionError:
         return
     raise AssertionError('a layout naming an unknown input was accepted')

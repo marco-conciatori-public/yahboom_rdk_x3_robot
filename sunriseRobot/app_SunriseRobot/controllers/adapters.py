@@ -58,24 +58,45 @@ class Hold(object):
             self.stop()
 
 
-class Cooldown(object):
-    """Drops the presses that come less than `seconds` after the last accepted one; releases pass through."""
+class SharedCooldowns(object):
+    """When each action was last accepted, shared by all the controllers.
 
-    def __init__(self, adapter, seconds: float, name: str = '', verbose: int = 0):
+    Keyed by action name, not by button or controller, so the PS2 pad and the Quest cannot toggle the same
+    thing back to back (e.g. arm rigid / loose from both within the cooldown). One object made in main_thread.py
+    and handed to every controller's Bindings; the controller threads use it concurrently, hence the lock.
+    """
+
+    def __init__(self):
+        self._last_accepted = {}
+        self._lock = threading.Lock()
+
+    def try_accept(self, name: str, seconds: float) -> bool:
+        """True (and the cooldown restarts) if `name` was not accepted in the last `seconds`, else False."""
+        now = time.time()
+        with self._lock:
+            last = self._last_accepted.get(name)
+            if last is not None and now - last < seconds:
+                return False
+            self._last_accepted[name] = now
+            return True
+
+
+class Cooldown(object):
+    """Drops the presses that come less than `seconds` after the last accepted one of the same action, from any
+    controller sharing `cooldowns`; releases pass through."""
+
+    def __init__(self, adapter, seconds: float, name: str, cooldowns: SharedCooldowns, verbose: int = 0):
         self.adapter = adapter
         self.seconds = seconds
         self.name = name
+        self.cooldowns = cooldowns
         self.verbose = verbose
-        self._last_accepted = None
 
     def handle(self, value) -> None:
-        if value:
-            now = time.time()
-            if self._last_accepted is not None and now - self._last_accepted < self.seconds:
-                if self.verbose >= 2:
-                    print(f'{self.name} on cooldown...')
-                return
-            self._last_accepted = now
+        if value and not self.cooldowns.try_accept(self.name, self.seconds):
+            if self.verbose >= 2:
+                print(f'{self.name} on cooldown...')
+            return
         self.adapter.handle(value)
 
 
