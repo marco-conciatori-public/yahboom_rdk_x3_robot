@@ -150,9 +150,6 @@ class RobotBody(object):
         self._encoder_m3 = 0
         self._encoder_m4 = 0
 
-        self._read_id = 0
-        self._read_val = 0
-
         self._read_arm_ok = 0
         self._read_arm = [-1, -1, -1, -1, -1, -1]
 
@@ -253,13 +250,7 @@ class RobotBody(object):
             self._encoder_m4 = struct.unpack('i', bytearray(ext_data[12:16]))[0]
 
         else:
-            if ext_type == self.FUNC_UART_SERVO:
-                self._read_id = struct.unpack('B', bytearray(ext_data[0:1]))[0]
-                self._read_val = struct.unpack('h', bytearray(ext_data[1:3]))[0]
-                if self.verbose >= 3:
-                    print('FUNC_UART_SERVO:', self._read_id, self._read_val)
-
-            elif ext_type == self.FUNC_ARM_CTRL:
+            if ext_type == self.FUNC_ARM_CTRL:
                 self._read_arm[0] = struct.unpack('h', bytearray(ext_data[0:2]))[0]
                 self._read_arm[1] = struct.unpack('h', bytearray(ext_data[2:4]))[0]
                 self._read_arm[2] = struct.unpack('h', bytearray(ext_data[4:6]))[0]
@@ -918,26 +909,6 @@ class RobotBody(object):
         self._gx, self._gy, self._gz = 0, 0, 0
         self._mx, self._my, self._mz = 0, 0, 0
         self._yaw, self._roll, self._pitch = 0, 0, 0
-
-    # Read bus servo position parameters, servo_id=[1-250], return: read ID, current position parameters
-    def get_uart_servo_value(self, servo_id) -> (int, int):
-        try:
-            if servo_id < 1 or servo_id > 250:
-                warnings.warn('get servo id input error')
-                return
-            self._read_id = 0
-            self._read_val = 0
-            self._request_data(self.FUNC_UART_SERVO, int(servo_id) & 0xff)
-            timeout = 30
-            while timeout > 0:
-                if self._read_id > 0:
-                    return self._read_id, self._read_val
-                timeout = timeout - 1
-                time.sleep(self._delay_time)
-            return -1, -1
-        except:
-            warnings.warn('get_uart_servo_value error')
-            return -2, -2
 
     # Read the angles of three steering gear [xx, xx, xx, xx, xx, xx] at one time.
     # If one steering gear is wrong, that one is -1
