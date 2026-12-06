@@ -290,10 +290,11 @@ class PanelServer:
         # straight to the motors too: the controller loop only applies robot_head speeds while a controller
         # is connected and the mode is user-controlled
         self.robot_body.set_car_motion(v_x=0, v_y=0, v_z=0)
-        for _ in range(len(head.robot_mode_list)):
-            if head.robot_mode == gc.MODE_USER_CONTROLLED:
-                break
-            head.next_mode()
+        # straight there, without passing through the modes in between. Not when the robot is already in it:
+        # set_mode would also reset the sub-mode to wheels (an arm sub-mode stays)
+        with head.state_lock:
+            if head.robot_mode != gc.MODE_USER_CONTROLLED:
+                head.set_mode(gc.MODE_USER_CONTROLLED)
         head.set_movement(speed_x=0, speed_y=0, speed_z=0)
         self.robot_body.set_car_motion(v_x=0, v_y=0, v_z=0)
 
