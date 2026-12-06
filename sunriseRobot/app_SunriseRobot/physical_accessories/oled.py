@@ -1,5 +1,6 @@
 import os
 import time
+import threading
 from logging import exception
 
 import psutil
@@ -22,6 +23,10 @@ class Oled:
         self.__top = -2
         self.__x = 0
         self.__oled = None
+        # refresh() runs on the OLED thread and close() on the main thread (signal handler): the lock keeps their
+        # I2C writes from interleaving, and once closed nothing is drawn again
+        self.__lock = threading.Lock()
+        self.closed = False
 
         self.robot_body = robot_body
         self.robot_head = robot_head
@@ -93,8 +98,25 @@ class Oled:
 
     # Refresh the Oled to display the content
     def refresh(self):
-        self.__oled.image(self.__image)
-        self.__oled.display()
+        with self.__lock:
+            if self.closed:
+                return
+            self.__oled.image(self.__image)
+            self.__oled.display()
+
+    def close(self) -> None:
+        """Blank the screen and switch it off, for good: called when the app stops, so the screen does not go on
+        showing a frozen status. begin() switches it on again at the next start."""
+        with self.__lock:
+            if self.closed:
+                return
+            self.closed = True
+            if self.__oled is None:
+                return  # never started
+            self.__draw.rectangle((0, 0, self.__WIDTH, self.__HEIGHT), outline=0, fill=0)
+            self.__oled.image(self.__image)
+            self.__oled.display()
+            self.__oled.command(SSD.SSD1306_DISPLAYOFF)
 
     # Read the local IP address
     @staticmethod
@@ -153,7 +175,7 @@ class Oled:
     def main_program(self):
         try:
             state = self.begin()
-            while state:
+            while state and not self.closed:
                 thread_health.beat()
                 self.clear(refresh=self.__clear)
                 controller_mode = self.get_controller_mode_status()

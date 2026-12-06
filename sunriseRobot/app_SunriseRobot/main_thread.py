@@ -6,6 +6,7 @@ import Hobot.GPIO as GPIO
 
 import args
 import utils
+import app_shutdown
 import thread_health
 import global_constants as gc
 from robot_body import RobotBody
@@ -21,6 +22,7 @@ from controllers.controller_loop import ControllerLoop
 from controllers.adapters import HoldWatcher, SharedCooldowns
 from controllers.bindings import Bindings, gamepad_layout, quest_layout
 from controllers.meta_quest_3_controller import MetaQuest3Controller
+from ros2 import ros2_processes
 from ros2.vr_audio_publisher import VrAudioPublisher
 from ros2.vr_audio_subscriber import VrAudioSubscriber
 from ros2.tts_to_app_publisher import TtsToAppPublisher
@@ -37,6 +39,10 @@ def main_loop(**kwargs):
     )
     if parameters['gui_mode']:
         print('Running in GUI mode')
+    # stop cleanly on systemctl stop / restart and Ctrl+C: run the cleanups registered with app_shutdown.register
+    app_shutdown.install()
+    # the ROS2 launch processes are in their own process groups, so a terminal's Ctrl+C does not reach them
+    app_shutdown.register('ROS2 processes', ros2_processes.stop_all)
     # else:
     #     parameters['verbose'] = 0  # disable verbose output in non-GUI mode
     # logs thread state changes (ok/warning/error/stopped) to the journal; the touch panel will read the same data
@@ -496,8 +502,12 @@ def task_screen(**kwargs):
     thread_health.register()
     try:
         oled = Oled(clear=False, **kwargs)
+        # blank and switch off the screen when the app stops, instead of leaving the last status frozen on it
+        app_shutdown.register('OLED', oled.close)
         while True:
             state = oled.main_program()
+            if oled.closed:
+                break  # the app is stopping
             oled.clear(refresh=True)
             if not state:
                 del oled
