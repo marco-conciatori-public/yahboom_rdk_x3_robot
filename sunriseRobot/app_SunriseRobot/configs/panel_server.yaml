@@ -11,6 +11,3 @@ status_interval: 0.5 # robot_link.panel.STATUS_INTERVAL
 
 # if the server cannot bind (e.g. the wired link is not up yet), retry after this many seconds
 retry_interval: 20
-
-# length of the beep of the panel's Beep button, milliseconds
-beep_ms: 300
