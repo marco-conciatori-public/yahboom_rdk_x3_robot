@@ -140,6 +140,7 @@ class PanelServer:
         self.port = parameters['port']
         self.status_interval = parameters['status_interval']
         self.retry_interval = parameters['retry_interval']
+        self.beep_ms = parameters['beep_ms']
 
         self.robot_head = robot_head
         self.robot_body = robot_body
@@ -173,6 +174,7 @@ class PanelServer:
             panel.CMD_TOGGLE_LIDAR: robot_head.toggle_lidar_listener,
             panel.CMD_TOGGLE_HOTSPOT: robot_head.toggle_hotspot,
             panel.CMD_TOGGLE_ROS2: robot_head.toggle_ros2_vr_connection,
+            panel.CMD_BEEP: self._beep,
         }
         missing = set(panel.COMMANDS) - set(self._handlers) - {panel.CMD_STOP}
         assert not missing, f'panel commands without a handler: {sorted(missing)}'
@@ -281,6 +283,9 @@ class PanelServer:
                 continue
             # run it even if the panel that sent it has disconnected since: the user pressed the button
             self._run(connection=connection, command_id=command_id, name=name, function=self._handlers[name])
+
+    def _beep(self) -> None:
+        self.robot_body.set_beep(self.beep_ms)
 
     def _stop(self) -> None:
         """Wheels to zero, programmed (voice) moves cancelled, and back to the user-controlled mode, otherwise
