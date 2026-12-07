@@ -1,7 +1,7 @@
 # Touch panel plan
 
 Onboard touchscreen to monitor the robot and switch things on/off without a PC, joystick or phone.
-Status: steps 1-4 done, step 5 implemented (autostart waits for the screen), screen bought (2026-11-28).
+Status: steps 1-5 done; screen arrived and works (2026-12-07), panel starts at boot; step 6 partly done (mounting open).
 
 ## Decisions
 
@@ -137,7 +137,7 @@ Each step is useful on its own, in this order.
 - No fan control, decided 2026-11-28: the fan stays automatic (`robot_fan` switches it on at boot), so it cannot
   be turned off by mistake and takes no space on the small screen. The panel only shows the `robot_fan` state.
 
-### 5. Panel app (Jetson, `voice_robot_interaction` repo) - implemented and tested headless, autostart pending
+### 5. Panel app (Jetson, `voice_robot_interaction` repo) - done, starts at boot
 - pygame, full screen, config file with RDK X3 address, ports, page layout options.
 - Reconnects forever on its own; every widget shows "unknown" rather than stale values when a link is down.
 - Own systemd unit, started at boot.
@@ -146,7 +146,9 @@ Each step is useful on its own, in this order.
   pygame 2.6.1 + psutil installed in the Jetson `.venv` (Python 3.9).
 - Pages: Status (robot, RDK X3, Jetson), Controls (target / model / speed steppers + toggles), Threads (worst
   first), System (restart app, reboot, shut down all, journal). Restart / reboot / shutdown need a second tap
-  within 4 s. Every command shows its result in a line under the page.
+  within 4 s. A command that succeeds turns its button green for a moment; a failure or a notice (reboot,
+  shutdown) is a popup over the middle of the page, never over STOP (2026-12-07; it was a result line under the
+  page, which left an empty band on the real screen).
 - Landscape is the mounting (decided 2026-11-30) and the default, `rotation: 90` (270 if the screen ends up the
   other way round). Layout: link pills, battery and the tabs in a narrow left column, STOP as a narrow full
   height column on the right (14 mm), the page in between. Portrait (`rotation: 0`) still works: tabs on top,
@@ -155,19 +157,26 @@ Each step is useful on its own, in this order.
   127.0.0.1 through `ssh -N -L 65436:192.168.10.11:65436 -L 65437:192.168.10.11:65437 root@192.168.1.10`).
 - Tested 2026-11-28 headless (SDL dummy driver) against the real robot, from the PC through the tunnel and on the
   Jetson over the wired link: both links, target change, STOP, log. Never shown on a real display yet.
-- Start at boot: waits for the screen (step 6). The panel needs the desktop's X server, so it starts inside the
-  desktop session (autostart entry or systemd user unit), and before the screen is attached it would cover
-  the VNC desktop. The Jetson shutdown (`systemctl poweroff`, no sudo) relies on polkit allowing the active
-  session's user, so it is untested until the panel runs inside that session.
+- Start at boot (2026-12-07): systemd user service `robot_panel` of the desktop user (voice repo
+  `scripts/robot_panel.service`, installed by `scripts/install_panel_service.sh`), `WantedBy` and `PartOf`
+  `graphical-session.target`, so it starts with the desktop session and has its X server; `Restart=on-failure`.
+  It starts the panel only when a screen is connected at login (`scripts/start_panel.sh`), so without the screen
+  the VNC desktop stays free. Tried: a killed panel is back in 3 s; after a Jetson reboot it is on the screen about
+  1.5 min after the reboot. Polkit allows `systemctl poweroff` to a process of a user unit (`pkcheck` on
+  `org.freedesktop.login1.power-off`), the same as to the Jetson main app, so the panel can still power the
+  Jetson off. Logs: `journalctl --user-unit robot_panel` (not `--user -u`: no per-user journal on this Jetson)
+  and `output/panel_app.log`.
 - Shutdown of the whole robot (2026-12-06): Shut down no longer only powers off the RDK X3. The supervisor's
   `power_off()` sends `MSG_POWER_OFF` to every client, then powers off the RDK X3; the panel and the Jetson main
   app (`power_off_with_rdk_x3`, it runs in the desktop session) power the Jetson off on that message. The same
   `power_off()` runs when the two body buttons are held together for 5 s (supervisor `ShutdownButtons`), so it
   works without the panel and with the main app down. On the way down the main app beeps and folds the arm.
 
-### 6. Hardware (screen bought) - do this as soon as it arrives
-- Plug into the Jetson: does it show the 720x1280 mode from the screen's EDID (`xrandr` under the desktop)?
-- Touch: does it appear as an input device (`/dev/input/event*`, `evtest`) with absolute coordinates?
+### 6. Hardware - screen works (2026-12-07), mounting open
+- Display: done. The Jetson shows `HDMI-0 connected 720x1280` at 63.26 Hz, 60 x 110 mm, from the screen's EDID.
+- Touch: done. USB `0712:000a` "Waveshare -050-HD", `hid-multitouch`; taps land where the finger is with
+  `rotation: 90` (the rotation mapping in `ui.py` is right on the real screen).
+- Power from the Jetson's USB port: works (no flicker seen).
 - Power: the Jetson's USB port must give at least 400 mA (Waveshare warns of flicker or failed start otherwise);
   if not, feed the power Type-C from the robot's 5 V rail.
 - Backlight: find out how the "software backlight adjustment" works on Linux, and whether the backlight turns
