@@ -1,7 +1,9 @@
 VOICE INTERACTION
-- When the gemini-2.5-flash model (for reasoning) daily calls are exhausted, switch automatically to gemini-2.0-flash.
-    - If it can't be done, or when the gemini-2.0-flash model exhausted the daily calls, stop the voice interaction
-    service.
+- When the daily quota of the reasoning model (gemini-3.5-flash) is used up, switch automatically to another model
+with its own free-tier quota (the free tier counts requests per model). Code in voice_robot_interaction.
+    - Now the request is dropped and a recorded "daily limit" clip is played; keep that for when the fallback model
+    is used up too.
+    - Same idea for the TTS model (gemini-3.1-flash-tts-preview), if another TTS model is available.
 
 HARDWARE
 - Add hardware for measuring the charge of the battery connected to the Jetson NANO (through the expansion board),
@@ -14,7 +16,6 @@ a wi-fi network.
     - Configure the two computers so that both will automatically connect to this network if the default wi-fi is not
      reachable.
     - Save the new image of both computers.
-- Mount the touch screen on the robot (quick-release holder, so it can be detached on a longer cable).
 - Add a motor to control the vertical orientation of the frontal camera
     - Add code to control the motor with the controller.
     - Add code to control the motor in autonomous mode (vision): if the target is found, try to center it. Also try to
