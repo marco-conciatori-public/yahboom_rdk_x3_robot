@@ -4,7 +4,9 @@
 # 2: more information
 # 3: debug
 verbose: 2
-gui_mode: True
+# whether the desktop is running at start-up; only the red-button toggle (toggle_gui_mode) uses it. The robot boots
+# without the desktop (install_services.sh sets multi-user.target), so False
+gui_mode: False
 
 # serial parameters
 com: /dev/ttyUSB0

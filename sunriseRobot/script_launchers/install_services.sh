@@ -51,9 +51,21 @@ systemctl enable $SERVICES
 #    brings its own DHCP server: the old isc-dhcp-server only fails at every boot.
 systemctl disable --now isc-dhcp-server 2>/dev/null || true
 
+# 4) boot without the desktop: nothing the robot runs needs it. Start it when wanted with a hold of the red
+#    body button (toggle_gui_mode, start_gui.sh) or `systemctl isolate graphical.target`; back to booting into
+#    it: `systemctl set-default graphical.target`. The VNC server is moved from multi-user.target to the
+#    desktop's graphical.target, so it starts and stops with the desktop instead of looping with no X server.
+systemctl set-default multi-user.target
+if systemctl cat x11vnc.service >/dev/null 2>&1; then
+  systemctl disable x11vnc.service
+  systemctl add-wants graphical.target x11vnc.service
+fi
+
 echo ""
 echo "============================================================"
 echo "Services installed and enabled, they start at the next boot."
+echo "The robot boots without the desktop: hold the red body button"
+echo "or run 'systemctl isolate graphical.target' to start it."
 echo "To start them now instead (first close any main_thread.py"
 echo "already running, e.g. its gnome-terminal window):"
 echo "  systemctl start robot_fan robot_control robot_supervisor"
