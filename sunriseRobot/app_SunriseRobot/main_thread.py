@@ -1,6 +1,5 @@
 import time
 import rclpy
-import warnings
 import threading
 import Hobot.GPIO as GPIO
 
@@ -222,7 +221,6 @@ def main_loop(**kwargs):
     vision_agent_kwargs = {
         'robot_body': robot_body,
         'robot_head': robot_head,
-        'camera_type': parameters['camera_type'],
         'verbose': parameters['verbose'],
     }
     thread_vision_agent = threading.Thread(
@@ -379,24 +377,7 @@ def task_vision_agent(**kwargs):
     robot_head = kwargs['robot_head']
     try:
         robot_head.robot_mode_list.append(gc.MODE_AUTONOMOUS_VISION)
-        if kwargs['camera_type'] == 'internal':
-            from vision.vision_agent import VisionAgent
-        elif kwargs['camera_type'] == 'usb_v1':
-            try:
-                from vision.vision_agent_usb_camera_v1 import VisionAgent
-            except:
-                warnings.warn(f'Could not find camera {kwargs["camera_type"]}. Switching to internal camera...')
-                kwargs['camera_type'] = 'internal'
-                from vision.vision_agent import VisionAgent
-        elif kwargs['camera_type'] == 'usb_v2':
-            try:
-                from vision.vision_agent_usb_camera_v2 import VisionAgent
-            except:
-                warnings.warn(f'Could not find camera {kwargs["camera_type"]}. Switching to internal camera...')
-                kwargs['camera_type'] = 'internal'
-                from vision.vision_agent import VisionAgent
-        else:
-            raise ValueError(f'Unknown camera_type: {kwargs["camera_type"]}')
+        from vision.vision_agent import VisionAgent
         vision_agent = VisionAgent(**kwargs)
         while True:
             thread_health.beat()

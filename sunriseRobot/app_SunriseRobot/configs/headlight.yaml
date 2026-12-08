@@ -45,8 +45,7 @@ software_pwm_frequency: 200
 # When True, the headlight turns on automatically if the camera image is dark while the robot is in
 # MODE_AUTONOMOUS_VISION. It then stays on until the robot leaves vision mode (latched on purpose:
 # once the light is on it brightens its own view, so re-evaluating each frame would make it flicker).
-# Manual controls (mobile app / controller) work at any time. Auto control is supported on the
-# internal and usb_v1 cameras (the usb_v2 pipeline does not expose the frame to the agent).
+# Manual controls (mobile app / controller) work at any time.
 auto_in_vision_mode: True
 # Mean image brightness (0-255). Below this value the scene is considered dark and the light turns on.
 auto_brightness_threshold: 50
