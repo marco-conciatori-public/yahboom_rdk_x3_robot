@@ -1,0 +1,40 @@
+for cloning and flashing USB and SD cards (Linux commands first, then Windows)
+    identify disk
+        lsblk
+    
+    find currently mounted partitions. "X" depends on the previous command
+        mount | grep /dev/sdX
+        es.
+        mount | grep /dev/sdd
+
+    unmount all partitions without removing the disk. "_LETTER" and "_NUMBER" depend on the previous command
+        sudo umount /dev/sd_LETTER_NUMBER
+        es.
+        sudo umount /dev/sdd1
+
+    clone disk content on pc. "if" is the source. "of" is the destination. Substitute "_LETTER" and "IMAGE_NAME" with correct values
+        sudo dd if=/dev/sd_LETTER of=/media/marco/DATA/robot_system_images/IMAGE_NAME.img status=progress
+        es.         
+        sudo dd if=/dev/sdd of=/media/marco/DATA/robot_system_images/jetson_llm_backup_30_06_2025.img status=progress
+        sudo dd if=/dev/sdd of=/media/marco/DATA/robot_system_images/robot_backup_2_07_2025.img status=progress
+    
+    clone image from pc to USB or SD card. Same command as above, with if and of switched. Substitute "_LETTER" and "IMAGE_NAME" with correct values
+        sudo dd if=/media/marco/DATA/robot_system_images/IMAGE_NAME.img of=/dev/sd_LETTER status=progress
+
+    if you clone a smaller image into a bigger disk, you then have to use the program "Gparted". Right-click on the main partition, select "move/resize" and expand it over the unallocated memory. Otherwise the extra memory will be unaviable.
+
+on Windows (no Linux needed)
+    clone a card to an image: pc_tools/clone_sd_card.py (read only, settings in pc_tools/clone_sd_card.json)
+        find the card's disk number and exact size in PowerShell: Get-Disk
+        put them in clone_sd_card.json (disk_number, expected_size_bytes); it refuses any other disk
+        run it as administrator, e.g. paste in an elevated cmd window:
+            "C:\Users\Marco\AppData\Local\Programs\Python\Python313\python.exe" "C:\Users\Marco\GIT\yahboom_rdk_x3_robot\pc_tools\clone_sd_card.py"
+        it writes the .img, a .sha256 and a .log, then reads the card again to verify it (~20 MB/s with the Realtek reader)
+        Windows shows a drive letter for every partition of a Linux card and may offer to format them: always Cancel
+    write an image to a card: Win32DiskImager (run as administrator)
+
+before cloning, to make the image compress well: fill the card's free space with zeros (on the running Jetson / RDK X3)
+    sudo nohup sh -c 'dd if=/dev/zero of=/zero.fill bs=4M; sync; rm -f /zero.fill; sync' > /tmp/zerofill.log 2>&1 &
+
+Jetson card (since December 2026): the card holds the whole system, but the kernel, initrd, dtb and extlinux.conf that boot
+it are on the Jetson's eMMC. Copies are in F:\jetson_new_drive\boot_sdslot\ (README there); keep them with the card image.
