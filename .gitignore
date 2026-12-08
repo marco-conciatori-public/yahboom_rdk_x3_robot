@@ -1,6 +1,7 @@
 **/.idea/
 **/__pycache__/
 /sunriseRobot/app_SunriseRobot/models/
+pc_tools/
 
 .claude
 CLAUDE.md
