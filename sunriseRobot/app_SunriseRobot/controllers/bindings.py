@@ -11,7 +11,19 @@ A layout is a function that builds, for one controller, a dict
     {(mode, sub_mode): {input: adapter or None}}
 Lookup order: (mode, sub_mode), then (mode, ANY), then (ANY, ANY); the first table that names the input wins,
 and None there means "unbound", without falling through. Every call of a layout function builds new adapters,
-so each controller has its own gesture state. See docs/controller_refactor_plan.md.
+so each controller has its own gesture state.
+
+Design decisions (from the controller refactor, done 2026-12-06):
+- Arm memory is per controller: each controller can have a different number of memory buttons, so one
+  ArmMemory per layout.
+- No FK sub-mode on the Quest (too few inputs for six servos): select cycles wheels -> IK only. If the PS2 pad
+  puts the robot in FK, the Quest keeps only its global bindings until the sub-mode changes.
+- Quest in autonomous vision: right stick X flick = next/previous target, Y flick = next/previous vision model.
+- The light effect is PS2-only (no free button on the Quest; the VR app reserves Y).
+- The two body buttons are one more controller (gpio/robot_buttons.py, robot_buttons_layout).
+- Touch panel commands do not go through the bindings: the panel is a command interface, not an input device
+  (named actions, no gestures, an ok / error result per command), so ethernet_connection/panel_server.py maps
+  its commands straight to the actions.
 """
 import warnings
 from functools import partial

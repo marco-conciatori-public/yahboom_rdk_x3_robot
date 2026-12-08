@@ -29,7 +29,7 @@ motors.
 - Create a second autonomous mode (sound) in which the robot runs away from sounds. Better if it is only voices, because
 at the moment it will just run away from its rear motors, meaning it will just run straight into some obstacle.
 
-CONTROLLER DOCUMENTS (docs/*_controller_map_*.pptx), after the controller refactor (docs/controller_refactor_plan.md)
+CONTROLLER DOCUMENTS (docs/*_controller_map_*.pptx), after the controller refactor (2026-12-06)
 - VR maps (en / it), slide 1: the line from the Quest Y button to PS2 Y is wrong. The robot never receives Y (the VR
 app uses it), so the VR controllers have no light effects and no "vertical" arm memory slot. Slide 2 (the
 differences from the PS2 controller, added 2026-12-06) already says so.

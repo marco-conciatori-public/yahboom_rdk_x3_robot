@@ -7,7 +7,7 @@ They follow a standard gamepad layout (the same idea as SDL's GameController map
 say which physical control is which. Value types:
   - axes: float in [-1, 1] (the dpad is an axis too, it only takes -1, 0 or 1);
   - buttons: bool, True on press and False on release.
-A driver reports only the inputs its device has; see docs/controller_refactor_plan.md. Besides the gamepad
+A driver reports only the inputs its device has (see controllers/bindings.py). Besides the gamepad
 names there are the robot's own two buttons, which have a layout of their own.
 """
 

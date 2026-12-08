@@ -1,5 +1,6 @@
 """
-Characterization tests for the controllers: step 0 of docs/controller_refactor_plan.md.
+Characterization tests for the controllers, written as step 0 of the controller refactor (done 2026-12-06;
+the design decisions are in the docstring of controllers/bindings.py).
 
 They pinned down what the controller code did before the refactor, input by input and mode by mode, so
 the refactor can be checked against them: steps 1 and 2 kept every expectation unchanged, only the
@@ -7,7 +8,7 @@ fakes and the few helpers marked "ENTRY POINT" below changed. Steps 3 and 4 chan
 and the affected expectations say so ("changed in step n").
 The sections "new in step 2" and "new in step 4" test what has no counterpart in the old code.
 
-Inputs use the logical gamepad vocabulary of the plan (stick_left_x, dpad_x, button_south, ...).
+Inputs use the logical gamepad vocabulary of controllers/inputs.py (stick_left_x, dpad_x, button_south, ...).
 
 Nothing robot-specific is needed: args (yaml), utils (cv2, ultralytics), the ROS2 listeners, Hobot.GPIO and
 thread_health are replaced by stubs, and time is a fake clock. Run it with
