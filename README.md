@@ -9,6 +9,7 @@ Finally, there is a step-by-step guide on how to recreate the robot from scratch
 # Downloads
 Files too big for git are in the [releases](https://github.com/marco-conciatori-public/yahboom_rdk_x3_robot/releases/latest), with their SHA-256 checksums:
 - `yolov8s_640x480_bernoulli2_nv12.bin`: the object detection model for the RDK X3's neural accelerator (BPU). It goes in `sunriseRobot/app_SunriseRobot/models/vision_models/`.
+- `yolo11s/m/l_640_480_edgetpu.tflite` (Coral USB Accelerator) and `yolo11s.pt` (CPU): optional, slower YOLO11 models, same folder.
 - `RobotMobile.apk`: the Android phone app.
 - `RobotVR.apk`: the Meta Quest 3 app.
 
