@@ -2,14 +2,6 @@ VOICE INTERACTION
 - When the gemini-2.5-flash model (for reasoning) daily calls are exhausted, switch automatically to gemini-2.0-flash.
     - If it can't be done, or when the gemini-2.0-flash model exhausted the daily calls, stop the voice interaction
     service.
-- When the gemini-2.5-flash-preview-tts model (for Text-To-Speech) daily calls are exhausted execute all the points
-below. All of them are already implemented, but have never been tested. In particular, it is not clear if the code for
-detecting daily-calls limit works or not.
-    - Print responses in the console, in case the user connects remotely to the robot or a screen is connected to the
-     robot.
-    - Specifically print to console the last sentence (the one that gave the error/signal of finished usage) because it
-     would otherwise not be played nor written.
-    - Play a pre-recorded audio that notifies the user of the situation.
 
 HARDWARE
 - Add hardware for measuring the charge of the battery connected to the Jetson NANO (through the expansion board),
@@ -22,9 +14,7 @@ a wi-fi network.
     - Configure the two computers so that both will automatically connect to this network if the default wi-fi is not
      reachable.
     - Save the new image of both computers.
-- Add a small touch screen to the robot. It helps find bugs when the robot is not connected to pc.
-    - Make an app for the screen, so the main functions of the robot can be called from the small touch screen even
-    in the absence of a controller.
+- Mount the touch screen on the robot (quick-release holder, so it can be detached on a longer cable).
 - Add a motor to control the vertical orientation of the frontal camera
     - Add code to control the motor with the controller.
     - Add code to control the motor in autonomous mode (vision): if the target is found, try to center it. Also try to
@@ -72,4 +62,3 @@ servo torque on (toggle_rigid), which may make a loose arm snap. Try a slower ru
 
 GENERIC
 - Finish the website.
-- Add the option to save log to file, to help debugging.
