@@ -28,7 +28,6 @@ APP_FOLDER_PATH = '/root/GIT/yahboom_rdk_x3_robot/sunriseRobot/app_SunriseRobot/
 CONFIG_FOLDER_PATH = APP_FOLDER_PATH + 'configs/'
 OUTPUT_FOLDER_PATH = APP_FOLDER_PATH + 'output/'
 GENERIC_MODEL_FOLDER_PATH = APP_FOLDER_PATH + 'models/vision_models/'
-MAGIC_MODEL_FOLDER_PATH = APP_FOLDER_PATH + 'models/magic_detector/'
 SCRIPT_FOLDER_PATH = MAIN_FOLDER_PATH + 'script_launchers/'
 URDF_FOLDER_PATH = APP_FOLDER_PATH + 'urdf/'
 
