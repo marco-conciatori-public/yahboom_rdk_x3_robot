@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PS2 controller map</title>
+<link rel="stylesheet" href="maps.css">
+</head>
+<body>
+<!-- The map: slides of 960 x 540 units, drawn by maps.js. Format and how to edit it: README.md. -->
+<script type="application/json" id="map">
+{
+  "title": {"en": "PS2 controller map", "it": "Mappa del controller PS2"},
+  "slides": [
+    {
+      "id": "general",
+      "title": {"en": "General Controls (All Modes)", "it": "Tasti validi in tutte le modalità"},
+      "covers": {"controller": "ps2", "modes": ["wheels", "arm_fk", "arm_ik", "vision"]},
+      "images": [{"src": "images/ps2_controller.png", "x": 181.6, "y": 133.3, "w": 525, "h": 337}],
+      "labels": [
+        {"box": [328, 54.5, 235], "color": "green", "to": [[317.6, 136.5], [567.2, 137.7]],
+         "text": {"en": "**L2/R2**: decrease or increase the robot's maximum speed",
+                  "it": "**L2/R2**: diminuisci/aumenta la velocità massima"},
+         "inputs": {"button_l2": ["head.decrease_speed_coefficient"],
+                    "button_r2": ["head.increase_speed_coefficient"]}},
+        {"box": [633, 85.7, 207], "color": "yellow", "to": [[493.9, 256.4]],
+         "text": {"en": "Reactivates the joystick if it enters standby mode",
+                  "it": "Riattiva il joystick dalla modalità standby"}},
+        {"box": [720.7, 260, 233.3], "color": "blue", "to": [[619.1, 307.3]],
+         "text": {"en": "**Push-to-talk to AI**: while pressed, the robot's microphone records. After release, the recording is sent to an AI that can see from the robot camera, talk, and move the robot",
+                  "it": "**Push-to-talk con AI**: mentre il pulsante è premuto, il microfono del robot registra. Quando il pulsante viene rilasciato, la registrazione viene inviata ad un'IA che può vedere dalla telecamera del robot, parlare, e muovere il robot"},
+         "inputs": {"button_south": ["head.start_voice_session robot", "head.stop_voice_session robot"]}},
+        {"box": [112, 532, 292], "anchor": "bottom", "color": "blue", "to": [[380.5, 265.1]],
+         "text": {"en": "**Long press**: switch between the main control modes in a circular list",
+                  "it": "**Pressione lunga**: cambia modalità (elenco circolare)"},
+         "inputs": {"button_select": ["head.next_sub_mode", "long: head.next_mode"]}},
+        {"box": [441.8, 532, 241.2], "anchor": "bottom", "color": "red", "to": [[411.1, 265.1]],
+         "text": {"en": "**Short press**: switch between sub-modes where applicable",
+                  "it": "**Pressione breve**: cambia sotto-modalità (elenco circolare)"},
+         "inputs": {"button_select": ["head.next_sub_mode", "long: head.next_mode"]}}
+      ]
+    },
+    {
+      "id": "wheels",
+      "title": {"en": "User Controlled Mode (Wheels)", "it": "Modalità controllata dall'utente (ruote)"},
+      "covers": {"controller": "ps2", "modes": ["wheels"]},
+      "images": [{"src": "images/ps2_controller.png", "x": 181.6, "y": 133.3, "w": 525, "h": 337}],
+      "shapes": [
+        {"line": [[249.6, 259.1], [317.6, 259.1]], "color": "red", "width": 4.5, "dotted": true, "arrows": "both"},
+        {"line": [[283.2, 225.1], [283.2, 293.1]], "color": "yellow", "width": 4.5, "dotted": true, "arrows": "both"},
+        {"line": [[328, 339.3], [396, 339.3]], "color": "red", "width": 4.5, "dotted": true, "arrows": "both"},
+        {"line": [[362, 305.3], [362, 373.3]], "color": "yellow", "width": 4.5, "dotted": true, "arrows": "both"},
+        {"line": [[490.4, 339.3], [558.3, 339.3]], "color": "red", "width": 4.5, "dotted": true, "arrows": "both"}
+      ],
+      "labels": [
+        {"box": [12.4, 142.1, 162.4], "color": "red", "to": [[255, 249.6], [335.1, 331.3]],
+         "text": {"en": "Strafe left and right", "it": "Trasla a destra/sinistra"},
+         "inputs": {"stick_left_x": ["head.set_movement speed_y"], "dpad_x": ["head.set_movement speed_y"]}},
+        {"box": [47.7, 532, 234.7], "anchor": "bottom", "color": "yellow", "to": [[277.1, 284.7], [357.8, 364]],
+         "text": {"en": "Move forward and backward", "it": "Muovi avanti/indietro"},
+         "inputs": {"stick_left_y": ["head.set_movement speed_x"], "dpad_y": ["head.set_movement speed_x"]}},
+        {"box": [408.9, 532, 168.1], "anchor": "bottom", "color": "red", "to": [[522.9, 346.6]],
+         "text": {"en": "Rotate left and right", "it": "Ruota a destra/sinistra"},
+         "inputs": {"stick_right_x": ["head.set_movement speed_z"]}},
+        {"box": [167.5, 52.7, 213.9], "color": "blue", "to": [[287.3, 132.8]],
+         "text": {"en": "**L1**: switch between Wi-Fi and hotspot mode", "it": "**L1**: passa da Wi-Fi a hotspot e viceversa"},
+         "inputs": {"button_l1": ["head.toggle_hotspot"]}},
+        {"box": [490.4, 50.9, 213.9], "color": "yellow", "to": [[596.4, 132.3]],
+         "text": {"en": "**R1**: turn on/off ROS2 connection for VR control",
+                  "it": "**R1**: attiva/disattiva ROS2 (connessione con il VR)"},
+         "inputs": {"button_r1": ["head.toggle_ros2_vr_connection"]}},
+        {"box": [707.1, 140.9, 183.2], "color": "green", "to": [[616.4, 211]],
+         "text": {"en": "Cycle through internal light patterns", "it": "Luci interne (cicla i pattern)"},
+         "inputs": {"button_north": ["light.next_light_effect"]}},
+        {"box": [764, 224, 180], "color": "red", "to": [[661.9, 259.7]],
+         "text": {"en": "Turn the headlight (camera light) on/off",
+                  "it": "Accendi/spegni il faro (luce per la telecamera)"},
+         "inputs": {"button_east": ["head.toggle_headlight"]}},
+        {"box": [740.3, 319.2, 193.1], "color": "yellow", "to": [[568.1, 262.8]],
+         "text": {"en": "Turn on/off lidar-based collision avoidance", "it": "Attiva/disattiva lidar e collision avoidance"},
+         "inputs": {"button_west": ["head.toggle_lidar_listener"]}},
+        {"box": [720, 532, 225], "anchor": "bottom", "color": "gray", "size": 15,
+         "text": {"en": "**A**, **SELECT**, **L2/R2**: as in all modes (slide 1)",
+                  "it": "**A**, **SELECT**, **L2/R2**: come in tutte le modalità (slide 1)"}}
+      ]
+    },
+    {
+      "id": "arm-fk",
+      "title": {"en": "User Controlled Mode (Arm – FK)", "it": "Modalità controllata dall'utente (braccio FK)"},
+      "covers": {"controller": "ps2", "modes": ["arm_fk"]},
+      "images": [
+        {"src": "images/ps2_controller.png", "x": 181.6, "y": 133.3, "w": 525, "h": 337},
+        {"src": "images/arm_motors.png", "x": 0.6, "y": 31.9, "w": 102.7, "h": 456}
+      ],
+      "shapes": [
+        {"line": [[249.6, 259.1], [317.6, 259.1]], "color": "green", "width": 4.5, "dotted": true, "arrows": "both"},
+        {"line": [[283.2, 225.1], [283.2, 293.1]], "color": "yellow", "width": 4.5, "dotted": true, "arrows": "both"},
+        {"line": [[328, 339.3], [396, 339.3]], "color": "blue", "width": 4.5, "dotted": true, "arrows": "both"},
+        {"line": [[362, 305.3], [362, 373.3]], "color": "red", "width": 4.5, "dotted": true, "arrows": "both"},
+        {"line": [[490.4, 339.3], [558.3, 339.3]], "color": "yellow", "width": 4.5, "dotted": true, "arrows": "both"}
+      ],
+      "labels": [
+        {"box": [132, 532, 137.6], "anchor": "bottom", "color": "blue", "to": [[329.5, 346.5], [80.1, 470]],
+         "text": {"en": "**Motor 1**: rotate arm base", "it": "**Motore 1**: ruota la base del braccio"},
+         "inputs": {"stick_left_x": ["arm.update_speed_fk servo_id=0"]}},
+        {"box": [305.5, 419.7, 89.5], "color": "red", "to": [[359.4, 373.3], [60.8, 392.8]],
+         "text": {"en": "**Motor 2**:\nbend arm", "it": "**Motore 2**:\npiega il braccio"},
+         "inputs": {"stick_left_y": ["arm.update_speed_fk servo_id=1"]}},
+        {"box": [89.5, 240.8, 93.4], "color": "yellow", "to": [[275.7, 286], [59, 291.8]],
+         "text": {"en": "**Motor 3**:\nbend arm", "it": "**Motore 3**:\npiega il braccio"},
+         "inputs": {"dpad_y": ["arm.update_speed_fk servo_id=2"]}},
+        {"box": [118.1, 93.1, 89.5], "color": "green", "to": [[254.2, 253], [59.4, 198.5]],
+         "text": {"en": "**Motor 4**:\nbend arm", "it": "**Motore 4**:\npiega il braccio"},
+         "inputs": {"dpad_x": ["arm.update_speed_fk servo_id=3"]}},
+        {"box": [673.5, 532, 123.5], "anchor": "bottom", "color": "yellow", "to": [[554.1, 346.5]],
+         "paths": [[[735.3, 479], [735.3, 151.2], [62, 151.2]]],
+         "text": {"en": "**Motor 5**:\nrotate gripper", "it": "**Motore 5**:\nruota la pinza"},
+         "inputs": {"stick_right_x": ["arm.update_speed_fk servo_id=4"]}},
+        {"box": [375.7, 50.8, 164], "color": "red", "to": [[300.9, 132.3], [585.6, 132.3], [60.7, 87.6]],
+         "text": {"en": "**Motor 6**: open (L1) / close (R1) gripper", "it": "**Motore 6**: apri (L1) / chiudi (R1) la pinza"},
+         "inputs": {"button_l1": ["arm.update_speed_fk servo_id=5"], "button_r1": ["arm.update_speed_fk servo_id=5"]}},
+        {"box": [397.4, 532, 233.9], "anchor": "bottom", "color": "green", "to": [[483.8, 259.1]],
+         "text": {"en": "Lock/unlock the arm motors for manual positioning",
+                  "it": "Blocca/sblocca i motori del braccio (per posizionarlo a mano)"},
+         "inputs": {"button_start": ["arm.toggle_rigid"]}},
+        {"box": [700.5, 21.3, 230], "color": "blue", "to": [[599.1, 206.4], [568.9, 263.6], [660.8, 254]],
+         "text": {"en": "**Long press**: save the current arm position\n**Short press**: move the arm to the saved position",
+                  "it": "**Pressione lunga**: memorizza la posizione attuale del braccio\n**Pressione breve**: porta il braccio alla posizione memorizzata"},
+         "inputs": {"button_north": ["arm.set_desired_angles angle_list=vertical", "long: arm.get_safe_arm_angle_list"],
+                    "button_west": ["arm.set_desired_angles angle_list=forward", "long: arm.get_safe_arm_angle_list"],
+                    "button_east": ["arm.set_desired_angles angle_list=folded", "long: arm.get_safe_arm_angle_list"]}},
+        {"box": [748.6, 178, 200.1], "color": "blue", "paths": [[[815, 90], [848.6, 178]]],
+         "text": {"en": "Pre-registered positions (can be overwritten):\n- **Y**: vertical\n- **B**: folded\n- **X**: forward",
+                  "it": "Posizioni preregistrate (sovrascrivibili):\n- **Y**: verticale\n- **B**: ripiegato\n- **X**: in avanti"}},
+        {"box": [820, 330, 130], "color": "gray", "size": 15,
+         "text": {"en": "**A**, **SELECT**, **L2/R2**: as in all modes (slide 1)",
+                  "it": "**A**, **SELECT**, **L2/R2**: come in tutte le modalità (slide 1)"}}
+      ]
+    },
+    {
+      "id": "arm-ik",
+      "title": {"en": "User Controlled Mode (Arm – IK)", "it": "Modalità controllata dall'utente (braccio IK)"},
+      "covers": {"controller": "ps2", "modes": ["arm_ik"]},
+      "images": [
+        {"src": "images/ps2_controller.png", "x": 181.6, "y": 133.3, "w": 525, "h": 337},
+        {"src": "images/arm_gripper.png", "x": 0.6, "y": 31.9, "w": 102.7, "h": 145},
+        {"src": "images/ik_axes.png", "x": 2, "y": 203.3, "w": 182, "h": 157}
+      ],
+      "shapes": [
+        {"line": [[328, 339.3], [396, 339.3]], "color": "blue", "width": 4.5, "dotted": true, "arrows": "both"},
+        {"line": [[362, 305.3], [362, 373.3]], "color": "green", "width": 4.5, "dotted": true, "arrows": "both"},
+        {"line": [[490.4, 339.3], [558.3, 339.3]], "color": "red", "width": 4.5, "dotted": true, "arrows": "both"},
+        {"line": [[524.4, 305.3], [524.4, 373.3]], "color": "yellow", "width": 4.5, "dotted": true, "arrows": "both"}
+      ],
+      "labels": [
+        {"box": [111.8, 160.9, 94.7], "color": "black",
+         "text": {"en": "**M**: gripper position", "it": "**M**: posizione della pinza"}},
+        {"box": [26.5, 532, 196.2], "anchor": "bottom", "color": "blue", "to": [[333.5, 347.4], [139.2, 284.9]],
+         "text": {"en": "**Motors 1-4**: move gripper along the X-axis", "it": "**Motori 1-4**: muovono la pinza lungo l'asse X"},
+         "inputs": {"stick_left_x": ["arm.update_speed_ik value_x"]}},
+        {"box": [246.2, 532, 196.2], "anchor": "bottom", "color": "green", "to": [[360.4, 377.4], [65.4, 303.2]],
+         "text": {"en": "**Motors 1-4**: move gripper along the Y-axis", "it": "**Motori 1-4**: muovono la pinza lungo l'asse Y"},
+         "inputs": {"stick_left_y": ["arm.update_speed_ik value_y"]}},
+        {"box": [470.4, 532, 197], "anchor": "bottom", "color": "yellow", "to": [[528.4, 377.4]],
+         "paths": [[[470.4, 505], [461, 505], [461, 473.5], [21, 473.5], [21, 239], [92, 239]]],
+         "text": {"en": "**Motors 1-4**: move gripper along the Z-axis", "it": "**Motori 1-4**: muovono la pinza lungo l'asse Z"},
+         "inputs": {"stick_right_y": ["arm.update_speed_ik value_z"]}},
+        {"box": [690, 532, 123.5], "anchor": "bottom", "color": "red", "to": [[554.1, 346.5]],
+         "paths": [[[742, 479], [742, 151.2], [62, 151.2]]],
+         "text": {"en": "**Motor 5**:\nrotate gripper", "it": "**Motore 5**:\nruota la pinza"},
+         "inputs": {"stick_right_x": ["arm.update_speed_fk servo_id=4"]}},
+        {"box": [375.7, 50.8, 164], "color": "red", "to": [[300.9, 132.3], [585.6, 132.3], [60.7, 87.6]],
+         "text": {"en": "**Motor 6**: open (L1) / close (R1) gripper", "it": "**Motore 6**: apri (L1) / chiudi (R1) la pinza"},
+         "inputs": {"button_l1": ["arm.update_speed_fk servo_id=5"], "button_r1": ["arm.update_speed_fk servo_id=5"]}},
+        {"box": [758.4, 349.6, 189.1], "color": "blue", "to": [[490.4, 266.3]],
+         "text": {"en": "Lock/unlock the arm motors for manual positioning",
+                  "it": "Blocca/sblocca i motori del braccio (per posizionarlo a mano)"},
+         "inputs": {"button_start": ["arm.toggle_rigid"]}},
+        {"box": [700.5, 21.3, 230], "color": "green", "to": [[599.1, 206.4], [568.9, 263.6], [660.8, 254]],
+         "text": {"en": "**Long press**: save the current arm position\n**Short press**: move the arm to the saved position",
+                  "it": "**Pressione lunga**: memorizza la posizione attuale del braccio\n**Pressione breve**: porta il braccio alla posizione memorizzata"},
+         "inputs": {"button_north": ["arm.set_desired_angles angle_list=vertical", "long: arm.get_safe_arm_angle_list"],
+                    "button_west": ["arm.set_desired_angles angle_list=forward", "long: arm.get_safe_arm_angle_list"],
+                    "button_east": ["arm.set_desired_angles angle_list=folded", "long: arm.get_safe_arm_angle_list"]}},
+        {"box": [748.6, 178, 200.1], "color": "green", "paths": [[[815, 90], [848.6, 178]]],
+         "text": {"en": "Pre-registered positions (can be overwritten):\n- **Y**: vertical\n- **B**: folded\n- **X**: forward",
+                  "it": "Posizioni preregistrate (sovrascrivibili):\n- **Y**: verticale\n- **B**: ripiegato\n- **X**: in avanti"}},
+        {"box": [822, 532, 133], "anchor": "bottom", "color": "gray", "size": 15,
+         "text": {"en": "**A**, **SELECT**, **L2/R2**: as in all modes (slide 1)",
+                  "it": "**A**, **SELECT**, **L2/R2**: come in tutte le modalità (slide 1)"}}
+      ]
+    },
+    {
+      "id": "vision",
+      "title": {"en": "Autonomous Mode (Vision)", "it": "Modalità autonoma (visione)"},
+      "covers": {"controller": "ps2", "modes": ["vision"]},
+      "images": [{"src": "images/ps2_controller.png", "x": 181.6, "y": 133.3, "w": 525, "h": 337}],
+      "shapes": [
+        {"line": [[249.6, 259.1], [317.6, 259.1]], "color": "red", "width": 4.5, "dotted": true, "arrows": "both"},
+        {"line": [[283.2, 225.1], [283.2, 293.1]], "color": "yellow", "width": 4.5, "dotted": true, "arrows": "both"}
+      ],
+      "labels": [
+        {"box": [330, 50, 300], "color": "black", "align": "center",
+         "text": {"en": "The robot actively seeks the selected object", "it": "Il robot cerca attivamente l'oggetto selezionato"}},
+        {"box": [20, 110, 150], "color": "red", "to": [[251.5, 254.8]],
+         "text": {"en": "**Left/right**: cycle through targets\n- person\n- cat\n- orange",
+                  "it": "**Sinistra/destra**: cambia bersaglio\n- persona\n- gatto\n- arancia"},
+         "inputs": {"dpad_x": ["head.next_target", "head.previous_target"]}},
+        {"box": [8, 330, 175], "color": "yellow", "to": [[277.5, 291]],
+         "text": {"en": "**Up/down**: cycle through the vision models (default: YOLOv8s on the BPU)",
+                  "it": "**Su/giù**: cambia rete neurale (predefinita: YOLOv8s sulla BPU)"},
+         "inputs": {"dpad_y": ["head.next_vision_model", "head.previous_vision_model"]}},
+        {"box": [707.1, 140.9, 183.2], "color": "green", "to": [[616.4, 211]],
+         "text": {"en": "Cycle through internal light patterns", "it": "Luci interne (cicla i pattern)"},
+         "inputs": {"button_north": ["light.next_light_effect"]}},
+        {"box": [690, 532, 262], "anchor": "bottom", "color": "gray", "size": 14,
+         "text": {"en": "**A**, **SELECT**, **L2/R2**: as in all modes (slide 1)\nTargets: tracking_target_list in configs/robot_head.yaml\nModels: the files in models/vision_models/",
+                  "it": "**A**, **SELECT**, **L2/R2**: come in tutte le modalità (slide 1)\nBersagli: tracking_target_list in configs/robot_head.yaml\nModelli: i file in models/vision_models/"}}
+      ]
+    }
+  ]
+}
+</script>
+<script src="maps.js"></script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot buttons map</title>
+<link rel="stylesheet" href="maps.css">
+</head>
+<body>
+<!-- The map: slides of 960 x 540 units, drawn by maps.js. Format and how to edit it: README.md. -->
+<script type="application/json" id="map">
+{
+  "title": {"en": "Robot buttons map", "it": "Mappa dei pulsanti del robot"},
+  "slides": [
+    {
+      "id": "body-buttons",
+      "title": {"en": "Buttons on the Robot's Body (All Modes)", "it": "Pulsanti sul corpo del robot (tutte le modalità)"},
+      "titleBox": [40, 880, "left"],
+      "covers": {"controller": "robot_buttons", "modes": ["wheels", "arm_fk", "arm_ik", "vision"]},
+      "images": [
+        {"src": "images/button_2_pin.png", "x": 40, "y": 80, "w": 205, "h": 125.3},
+        {"src": "images/button_2_pin.png", "x": 40, "y": 290, "w": 205, "h": 125.3}
+      ],
+      "labels": [
+        {"box": [40, 210, 205], "color": "blue", "border": false, "align": "center", "size": 15,
+         "text": {"en": "**Blue**-black cable, pin 16", "it": "Cavo **blu**-nero, pin 16"},
+         "gpio": {"BLUE_CABLE_01": 16}},
+        {"box": [40, 420, 205], "color": "red", "border": false, "align": "center", "size": 15,
+         "text": {"en": "**Red**-black cable, pin 18", "it": "Cavo **rosso**-nero, pin 18"},
+         "gpio": {"RED_CABLE_02": 18}},
+        {"box": [320, 85, 600], "color": "blue", "to": [[250, 140]],
+         "text": {"en": "**Short press**: switch between Wi-Fi and hotspot\n**Long press**: turn on/off the ROS2 connection for VR control",
+                  "it": "**Pressione breve**: passa da Wi-Fi a hotspot e viceversa\n**Pressione lunga**: attiva/disattiva ROS2 (connessione con il VR)"},
+         "inputs": {"button_robot_blue": ["head.toggle_hotspot", "long: head.toggle_ros2_vr_connection"]}},
+        {"box": [320, 300, 600], "color": "red", "to": [[250, 350]],
+         "text": {"en": "**Short press**: next mode\n**Long press**: start/stop the desktop (GUI) and VNC",
+                  "it": "**Pressione breve**: modalità successiva\n**Pressione lunga**: avvia/ferma il desktop (GUI) e il VNC"},
+         "inputs": {"button_robot_red": ["head.next_mode", "long: head.toggle_gui_mode"]}},
+        {"box": [320, 185, 600], "color": "black", "to": [[250, 190], [250, 300]],
+         "text": {"en": "**Both held for 5 s**: shut down the whole robot (RDK X3 and Jetson), even when the main app is not running. The LED turns red while both are held.",
+                  "it": "**Entrambi premuti per 5 s**: spegne tutto il robot (RDK X3 e Jetson), anche se l'app principale non è in esecuzione. Il LED diventa rosso mentre sono premuti entrambi."}},
+        {"box": [40, 532, 880], "anchor": "bottom", "color": "gray", "size": 15,
+         "text": {"en": "The LED turns **orange** while a button is pressed, then **green** with a beep once the press is long enough to count as a long press: release it then.",
+                  "it": "Il LED diventa **arancione** mentre un pulsante è premuto, poi **verde** con un beep quando la pressione è abbastanza lunga da valere come pressione lunga: rilascialo allora."}}
+      ]
+    }
+  ]
+}
+</script>
+<script src="maps.js"></script>
+</body>
+</html>

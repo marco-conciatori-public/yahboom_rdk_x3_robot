@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPIO wiring</title>
+<link rel="stylesheet" href="maps.css">
+</head>
+<body>
+<!-- The map: slides of 960 x 540 units, drawn by maps.js. Format and how to edit it: README.md. -->
+<script type="application/json" id="map">
+{
+  "title": {"en": "GPIO wiring (RDK X3 40-pin header)", "it": "Collegamenti GPIO (connettore a 40 pin dell'RDK X3)"},
+  "slides": [
+    {
+      "id": "gpio",
+      "title": {"en": "GPIO connections", "it": "Collegamenti GPIO"},
+      "titleBox": null,
+      "images": [
+        {"src": "images/pin_table.jpg", "x": 361.3, "y": 0.3, "w": 237.7, "h": 539.3},
+        {"src": "images/oled_screen.png", "x": 21.6, "y": 0, "w": 80.7, "h": 217},
+        {"src": "images/led_3_pin.png", "x": 117.1, "y": 197.2, "w": 207.7, "h": 53},
+        {"src": "images/led_2_pin.png", "x": 49.3, "y": 438.4, "w": 207, "h": 56},
+        {"src": "images/button_2_pin.png", "x": 654.3, "y": 27.4, "w": 205, "h": 125.3},
+        {"src": "images/button_2_pin.png", "x": 654.3, "y": 177.4, "w": 205, "h": 125.3}
+      ],
+      "shapes": [
+        {"rect": [89.6, 47, 285.7, 3.6], "fill": "white", "color": "black", "width": 0.5},
+        {"line": [[95.3, 73.8], [373.1, 73.8]], "color": "oledyellow", "width": 4.5},
+        {"line": [[91, 99], [374.5, 99]], "color": "wireblue", "width": 4.5},
+        {"line": [[86.6, 124.4], [372.9, 124.4]], "color": "wiregreen", "width": 4.5},
+        {"line": [[78.2, 148.8], [373, 148.8]], "color": "black", "width": 4.5},
+        {"line": [[82.5, 174], [377.3, 174]], "color": "red", "width": 4.5},
+        {"rect": [322, 198.7, 55.2, 4.3], "fill": "wiregreen", "color": "black", "width": 0.5},
+        {"line": [[538.3, 200.2], [324.7, 223.5]], "color": "black", "width": 4.5},
+        {"line": [[322, 245.2], [377.3, 226.1]], "color": "red", "width": 4.5},
+        {"line": [[662.8, 99.3], [579.4, 99.3]], "color": "black", "width": 4.5},
+        {"line": [[662.8, 123.2], [579.4, 226.1]], "color": "wireblue", "width": 4.5},
+        {"line": [[662.8, 249.9], [579.4, 249.9]], "color": "red", "width": 4.5},
+        {"line": [[662.8, 274.8], [579.4, 274.8]], "color": "black", "width": 4.5}
+      ],
+      "labels": [
+        {"box": [30, 37, 67, 178], "vertical": true, "color": "black", "size": 22, "align": "center",
+         "text": {"en": "OLED screen", "it": "Schermo OLED"}},
+        {"box": [113.5, 250, 245], "border": false, "fill": "none", "size": 20,
+         "text": {"en": "3-pin LED\n(green/orange/red)", "it": "LED a 3 pin\n(verde/arancione/rosso)"},
+         "gpio": {"GREEN_CABLE_01": 13, "RED_CABLE_01": 15}},
+        {"box": [100, 494.7, 200], "border": false, "fill": "none", "size": 24,
+         "text": {"en": "2-pin LED", "it": "LED a 2 pin"}},
+        {"box": [795, 0, 163], "border": false, "fill": "none", "size": 20,
+         "text": {"en": "2-pin button\n(blue-black)", "it": "Pulsante a 2 pin\n(blu-nero)"},
+         "gpio": {"BLUE_CABLE_01": 16}},
+        {"box": [795, 300, 163], "border": false, "fill": "none", "size": 20,
+         "text": {"en": "2-pin button\n(red-black)", "it": "Pulsante a 2 pin\n(rosso-nero)"},
+         "gpio": {"RED_CABLE_02": 18}},
+        {"box": [110, 315, 215], "color": "orange", "size": 14, "lineWidth": 4.5, "arrows": "none",
+         "paths": [[[300, 360], [300, 452], [372, 452]]],
+         "text": {"en": "**Headlight** (COB LED strip): pin 33 drives the trigger of its MOSFET module; the trigger ground goes to an RDK X3 GND pin, the strip is powered from the expansion board's 5 V output",
+                  "it": "**Faro** (striscia LED COB): il pin 33 pilota il trigger del suo modulo MOSFET; la massa del trigger va a un pin GND dell'RDK X3, la striscia è alimentata dall'uscita 5 V della scheda di espansione"},
+         "gpio": {"HEADLIGHT_PIN": 33}},
+        {"box": [620, 532, 335], "anchor": "bottom", "color": "gray", "size": 14,
+         "text": {"en": "Pin numbers: BOARD numbering (Hobot.GPIO). Constants in global_constants.py; the pictures of the header are 40_pin_meaning.png and 40_pin_position.jpg in docs/.",
+                  "it": "Numeri dei pin: numerazione BOARD (Hobot.GPIO). Costanti in global_constants.py; le immagini del connettore sono 40_pin_meaning.png e 40_pin_position.jpg in docs/."}}
+      ]
+    }
+  ]
+}
+</script>
+<script src="maps.js"></script>
+</body>
+</html>

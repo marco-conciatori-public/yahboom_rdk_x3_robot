@@ -1,0 +1,177 @@
+/* Styles of the map pages; maps.js draws the slides. */
+:root {
+  color-scheme: light;
+  font-family: "Segoe UI", system-ui, Arial, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: #e9ebee;
+  color: #111;
+}
+
+main {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 16px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+header .pages,
+header .slides {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 14px;
+}
+
+header .pages a.current {
+  font-weight: 700;
+  color: #111;
+  text-decoration: none;
+}
+
+header .slides a {
+  color: #333;
+}
+
+.languages button {
+  font: inherit;
+  font-size: 13px;
+  padding: 3px 10px;
+  border: 1px solid #888;
+  background: white;
+  cursor: pointer;
+}
+
+.languages button.current {
+  background: #111;
+  color: white;
+  border-color: #111;
+}
+
+.slide {
+  position: relative;
+  margin-bottom: 20px;
+  background: white;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  scroll-margin-top: 12px;
+}
+
+.slide svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.slide-number {
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  font-size: 12px;
+  color: #999;
+}
+
+/* inside the SVG: sizes are in slide units (the slide is 960 x 540) */
+.slide-title {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.label {
+  box-sizing: border-box;
+  border: 2.25px solid;
+  padding: 3px 7px;
+  line-height: 1.2;
+}
+
+.label p,
+.items p {
+  margin: 0;
+}
+
+.label ul {
+  margin: 0;
+  padding-left: 1.3em;
+}
+
+.label.vertical {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.label.overflow {
+  outline: 3px dashed magenta;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.items .item {
+  border: 2px solid #595959;
+  padding: 10px 12px;
+}
+
+body.single main {
+  max-width: none;
+  padding: 0;
+}
+
+body.single .slide {
+  margin: 0;
+  box-shadow: none;
+}
+
+body.single .slide-number {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: 13.333in 7.5in;
+    margin: 0;
+  }
+
+  body {
+    background: white;
+  }
+
+  main {
+    max-width: none;
+    padding: 0;
+  }
+
+  header,
+  .slide-number {
+    display: none;
+  }
+
+  .slide {
+    margin: 0;
+    box-shadow: none;
+    break-after: page;
+  }
+}

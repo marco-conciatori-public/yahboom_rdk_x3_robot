@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VR controllers map</title>
+<link rel="stylesheet" href="maps.css">
+</head>
+<body>
+<!-- The map: slides of 960 x 540 units, drawn by maps.js. Format and how to edit it: README.md. -->
+<script type="application/json" id="map">
+{
+  "title": {"en": "VR controllers map", "it": "Mappa dei controller VR"},
+  "slides": [
+    {
+      "id": "quest-to-ps2",
+      "title": {"en": "Map from VR controllers to PS2 controller", "it": "Dai controller VR al controller PS2"},
+      "titleBox": [190, 580, "center"],
+      "images": [
+        {"src": "images/quest_left.png", "x": 22.7, "y": 79.7, "w": 249, "h": 336.3},
+        {"src": "images/quest_right.png", "x": 685.8, "y": 79.7, "w": 249.3, "h": 336.3},
+        {"src": "images/ps2_controller.png", "x": 246.5, "y": 238.6, "w": 468.3, "h": 300.6}
+      ],
+      "shapes": [
+        {"rect": [289.1, 308.7, 97.8, 84.9], "color": "red", "width": 3, "over": true},
+        {"rect": [602, 292, 44, 42], "color": "red", "width": 3, "over": true}
+      ],
+      "labels": [
+        {"paths": [[[160, 118.5], [437.8, 118.5], [437.8, 349.9]]], "color": "yellow", "lineWidth": 3, "arrows": "none",
+         "maps_to": ["button_select"]},
+        {"box": [278.5, 84.8, 74.4], "color": "yellow", "align": "center",
+         "text": {"en": "**CLICK**", "it": "**CLICK**"}},
+        {"paths": [[[800, 118.5], [519.9, 118.5], [519.9, 349.9]]], "color": "yellow", "lineWidth": 3, "arrows": "none",
+         "maps_to": ["button_start"]},
+        {"box": [604.2, 84.8, 74.4], "color": "yellow", "align": "center",
+         "text": {"en": "**CLICK**", "it": "**CLICK**"}},
+        {"box": [404, 34, 190], "color": "yellow", "size": 14, "paths": [[[500, 60], [519.9, 118.5]]], "arrows": "none", "lineWidth": 3,
+         "text": {"en": "Sends the \"**start**\" signal to the robot and also opens the debugging panel",
+                  "it": "Oltre ad inviare il segnale \"**start**\" al robot, apre il pannello di debugging"}},
+        {"paths": [[[147.4, 156.8], [543, 156.8], [543, 349.9], [571.3, 349.9]]], "color": "pink", "lineWidth": 3, "arrows": "none",
+         "maps_to": ["button_west"]},
+        {"paths": [[[772, 144], [772, 351], [678, 351]]], "color": "red", "lineWidth": 3, "arrows": "none",
+         "maps_to": ["button_east"]},
+        {"paths": [[[821, 160], [821, 387], [636, 387]]], "color": "blue", "lineWidth": 3, "arrows": "none",
+         "maps_to": ["button_south"]},
+        {"paths": [[[158, 123], [158, 425], [408, 425]]], "color": "darkgreen", "lineWidth": 3, "arrows": "none",
+         "maps_to": ["stick_left_x", "stick_left_y"]},
+        {"box": [89.2, 349.7, 64.1], "color": "darkgreen", "align": "center",
+         "text": {"en": "**MOVE**", "it": "**MOVE**"}},
+        {"paths": [[[802, 123], [802, 425], [552, 425]]], "color": "darkgreen", "lineWidth": 3, "arrows": "none",
+         "maps_to": ["stick_right_x", "stick_right_y"]},
+        {"box": [738, 427.8, 64.1], "color": "darkgreen", "align": "center",
+         "text": {"en": "**MOVE**", "it": "**MOVE**"}},
+        {"paths": [[[167.6, 264.1], [251, 264.1], [251, 243.6], [335.8, 243.6]]], "color": "navy", "lineWidth": 3, "arrows": "none",
+         "maps_to": ["button_l2"]},
+        {"box": [212.5, 269.4, 35.8], "color": "navy", "align": "center", "text": {"en": "**L2**", "it": "**L2**"}},
+        {"paths": [[[632.5, 243.6], [710, 243.6], [710, 264.1], [788.1, 264.1]]], "color": "navy", "lineWidth": 3, "arrows": "none",
+         "maps_to": ["button_r2"]},
+        {"box": [708.6, 269, 35.9], "color": "navy", "align": "center", "text": {"en": "**R2**", "it": "**R2**"}},
+        {"paths": [[[266.3, 183], [345.6, 183], [345.6, 243.6]]], "color": "gray", "lineWidth": 3, "arrows": "none",
+         "maps_to": ["button_l1"]},
+        {"box": [352.2, 183, 35.8], "color": "gray", "align": "center", "text": {"en": "**L1**", "it": "**L1**"}},
+        {"paths": [[[614.4, 243.6], [614.4, 181.1], [692.2, 181.1]]], "color": "gray", "lineWidth": 3, "arrows": "none",
+         "maps_to": ["button_r1"]},
+        {"box": [613.4, 146.6, 35.8], "color": "gray", "align": "center", "text": {"en": "**R1**", "it": "**R1**"}},
+        {"box": [8, 8, 178], "color": "black", "size": 15, "to": [[107, 152], [182, 132]], "lineWidth": 2,
+         "text": {"en": "**Reserved by the App**: menu opens the App menu, **Y** is used by the App",
+                  "it": "**Riservati dall'App**: menu apre il menu dell'App, **Y** è usato dall'App"}},
+        {"box": [818, 8, 134], "color": "black", "size": 15, "to": [[849, 152]], "lineWidth": 2,
+         "text": {"en": "**Reserved by the VR**: opens the VR menu", "it": "**Riservato dal VR**: apre il menu del VR"}},
+        {"box": [20, 532, 190], "anchor": "bottom", "color": "red", "lineWidth": 3, "arrows": "none",
+         "paths": [[[150, 482.1], [225, 482.1], [225, 351.1], [289.1, 351.1]]],
+         "text": {"en": "**Not mapped in the VR controllers!** (D-pad and Y)",
+                  "it": "**Non mappati nei controller del VR!** (frecce e Y)"}}
+      ]
+    },
+    {
+      "id": "differences",
+      "title": {"en": "Where the VR controllers differ from the PS2 controller", "it": "Differenze fra i controller VR e il controller PS2"},
+      "titleBox": [40, 880, "center"],
+      "items": [
+        {"text": {"en": "**SELECT, short press:** switches Wheels ↔ Arm IK only. The VR controllers have no Arm FK sub-mode (too few buttons to drive the motors one by one).",
+                  "it": "**SELECT, pressione breve:** alterna solo Ruote ↔ Braccio IK. I controller VR non hanno il sotto-modo Braccio FK (troppo pochi tasti per muovere i motori uno a uno)."},
+         "differs": [{"modes": ["wheels", "arm_fk", "arm_ik", "vision"], "inputs": ["button_select"]}]},
+        {"text": {"en": "**Arm FK selected from the PS2 controller:** the VR controllers keep only the controls of all modes (SELECT, L2/R2 speed, A push-to-talk) until the sub-mode changes.",
+                  "it": "**Braccio FK scelto dal controller PS2:** i controller VR mantengono solo i comandi validi in tutte le modalità (SELECT, L2/R2 velocità, A push-to-talk) finché il sotto-modo non cambia."},
+         "differs": [{"modes": ["arm_fk"], "inputs": ["stick_left_x", "stick_left_y", "stick_right_x", "button_east",
+                                                     "button_west", "button_l1", "button_r1", "button_start"]}]},
+        {"text": {"en": "**Autonomous Mode (Vision):** flick the right stick left / right to cycle through targets, up / down to cycle through the vision models (the PS2 arrows).",
+                  "it": "**Modalità autonoma (Visione):** uno scatto dello stick destro a sinistra / destra cambia il bersaglio, in alto / in basso cambia la rete neurale (come le frecce del PS2)."},
+         "differs": [{"modes": ["vision"], "inputs": ["stick_right_x", "stick_right_y"]}]},
+        {"text": {"en": "**Wheels mode:** X (lidar), L1 (hotspot) and R1 (ROS2) work only from the PS2 controller.",
+                  "it": "**Modalità ruote:** X (lidar), L1 (hotspot) e R1 (ROS2) funzionano solo dal controller PS2."},
+         "differs": [{"modes": ["wheels"], "inputs": ["button_west", "button_l1", "button_r1"]}]},
+        {"text": {"en": "**A, push-to-talk:** records the app's / headset's microphone, not the robot's.",
+                  "it": "**A, push-to-talk:** registra il microfono dell'app / del visore, non quello del robot."},
+         "differs": [{"modes": ["wheels", "arm_fk", "arm_ik", "vision"], "inputs": ["button_south"]}]},
+        {"text": {"en": "**Y:** used by the VR app itself, so it does nothing on the robot (no light patterns, no \"vertical\" arm memory slot).",
+                  "it": "**Y:** usato dall'app VR stessa, quindi non fa nulla sul robot (niente effetti luce, niente posizione memorizzata \"verticale\")."}}
+      ]
+    }
+  ]
+}
+</script>
+<script src="maps.js"></script>
+</body>
+</html>

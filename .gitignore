@@ -8,5 +8,8 @@ CLAUDE.md
 # app builds: published as GitHub release assets, not in git
 *.apk
 
+# screenshots of the map pages (docs/maps/render_slides.py)
+/sunriseRobot/app_SunriseRobot/docs/maps/rendered/
+
 # local build output of the lidar SDK (colcon builds it from source)
 /src/lidar_pub/sdk/build/

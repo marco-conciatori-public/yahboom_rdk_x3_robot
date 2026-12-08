@@ -29,18 +29,6 @@ motors.
 - Create a second autonomous mode (sound) in which the robot runs away from sounds. Better if it is only voices, because
 at the moment it will just run away from its rear motors, meaning it will just run straight into some obstacle.
 
-CONTROLLER DOCUMENTS (docs/*_controller_map_*.pptx), after the controller refactor (2026-12-06)
-- VR maps (en / it), slide 1: the line from the Quest Y button to PS2 Y is wrong. The robot never receives Y (the VR
-app uses it), so the VR controllers have no light effects and no "vertical" arm memory slot. Slide 2 (the
-differences from the PS2 controller, added 2026-12-06) already says so.
-- VR maps: the Quest has no Arm FK sub-mode (select goes wheels <-> arm IK), and in autonomous mode (vision) right stick
-flicks cycle target (left / right) and YOLO model (up / down). Now only on slide 2; maybe draw it on slide 1 too.
-- PS2 maps: the Autonomous Mode (Vision) slide lists old YOLO models (V11 ... TPU); the default is now yolov8s on
-the BPU.
-- The two buttons on the robot's body are not documented anywhere: blue short = hotspot, blue long = ROS2 VR
-connection, red short = next mode, red long = GUI (desktop) on / off; LED orange while pressed, green + beep when a
-long press is reached.
-
 VR APP
 - Make streaming parameters modifiable.
 - The app has no icon in the VR bottom bar.

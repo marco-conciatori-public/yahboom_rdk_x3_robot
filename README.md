@@ -24,7 +24,7 @@ Files too big for git are in the [releases](https://github.com/marco-conciatori-
 - the LED and buttons are connected to the GPIO pins of the rdk expansion board, details can be found in
   - sunriseRobot/app_SunriseRobot/docs/40_pin_meaning.png
   - sunriseRobot/app_SunriseRobot/docs/40_pin_position.jpg
-  - sunriseRobot/app_SunriseRobot/docs/GPIO_pin_connections.pptx
+  - sunriseRobot/app_SunriseRobot/docs/maps/gpio_pin_connections.html (open it in a browser)
 
 # VR Connection
 - The "src" folder contains ROS2 packages (robot-side) for connecting to the robot to a VR headset via Wi-Fi or hotspot. For ease of work, it is part of the main project, but for it to actually work, the following steps are necessary:
@@ -49,7 +49,7 @@ To enable the autostart of the application when the robot is turned on, you have
 
 ## Features
 - Control robot via wireless Joystick included with the robot.
-- Since the number of buttons is limited, the robot has modes and sub-modes, in which the buttons are mapped to different functions. For a complete list of button-functions pairs, see the "sunriseRobot/app_SunriseRobot/docs/ps2_controller_map_en.pptx" file.
+- Since the number of buttons is limited, the robot has modes and sub-modes, in which the buttons are mapped to different functions. For a complete list of button-functions pairs, see the maps in "sunriseRobot/app_SunriseRobot/docs/maps/" (open ps2_controller_map.html in a browser; VR controllers and the buttons on the robot's body have their own pages, in English and Italian).
 - Use lidar for obstacle avoidance when controlling the robot with the joystick and to understand if it reached the target in autonomous (vision) mode.
 - Search for user-defined objects using YOLOv11 model.
 - Follow sounds using the microphone and the DoA algorithm.
