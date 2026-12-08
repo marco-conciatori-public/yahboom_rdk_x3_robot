@@ -1,7 +1,22 @@
 /* Styles of the map pages; maps.js draws the slides. */
+
+/* bundled font (IBM Plex Sans, OFL: fonts/OFL.txt), so the text wraps the same on every machine,
+   e.g. on the website's build server, which renders the slides to PNG */
+@font-face {
+  font-family: "Maps Sans";
+  src: url("fonts/IBMPlexSans-Regular.woff2") format("woff2");
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Maps Sans";
+  src: url("fonts/IBMPlexSans-Bold.woff2") format("woff2");
+  font-weight: 700;
+}
+
 :root {
   color-scheme: light;
-  font-family: "Segoe UI", system-ui, Arial, sans-serif;
+  font-family: "Maps Sans", "Segoe UI", system-ui, Arial, sans-serif;
 }
 
 body {

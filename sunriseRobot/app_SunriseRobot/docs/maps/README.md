@@ -43,5 +43,13 @@ Colours by name: see `COLORS` in `maps.js` (or any CSS colour).
 ## Checking the look
 
 `python render_slides.py` (or Run in the IDE) writes every slide in both languages to `rendered/` (git-ignored)
-with headless Chrome, and reports boxes whose text does not fit or that go past the slide edge.
-One slide alone in the browser: `page.html?slide=<id>`.
+with headless Chrome, and reports boxes whose text does not fit or that go past the slide edge (exit status 1).
+One slide alone in the browser: `page.html?slide=<id>`. The text uses the bundled font in `fonts/` (IBM Plex
+Sans, SIL OFL), so it wraps the same on every machine.
+
+## Used by the website
+
+The showcase site (`marco-conciatori-public.github.io`) runs `render_slides.py` on this folder (branch `claude`)
+at every build and shows the PNGs (`rendered/<page>_<slide id>_en.png`), linking to the HTML pages. So:
+**renaming a page or a slide id breaks the site's images**: change its `controls.html` / `setup.html` too.
+A slide with problems fails the site's build (the old site stays online).

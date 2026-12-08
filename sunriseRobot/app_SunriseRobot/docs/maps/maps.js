@@ -271,6 +271,10 @@
     for (const problem of problems) console.warn(problem);
   }
 
-  // measure text only once the fonts are in, or the boxes get the fallback font's height
-  (document.fonts ? document.fonts.ready : Promise.resolve()).then(render);
+  // measure text only once the bundled font is loaded (it loads only when asked for), or the boxes get the
+  // fallback font's size; render anyway if it cannot load
+  const fontsLoaded = document.fonts
+    ? Promise.all(['400 16px "Maps Sans"', '700 16px "Maps Sans"'].map((font) => document.fonts.load(font)))
+    : Promise.resolve();
+  fontsLoaded.catch(() => null).then(render);
 }());
