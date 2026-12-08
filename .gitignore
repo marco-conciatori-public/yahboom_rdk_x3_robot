@@ -5,3 +5,5 @@ pc_tools/
 
 .claude
 CLAUDE.md
+# app builds: published as GitHub release assets, not in git
+*.apk

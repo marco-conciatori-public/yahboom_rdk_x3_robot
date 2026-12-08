@@ -6,6 +6,12 @@ There you will also find all the robot capabilities with videos and explanations
 Finally, there is a step-by-step guide on how to recreate the robot from scratch.
 ![robot_rdk_x3.png](sunriseRobot/app_SunriseRobot/docs/robot_rdk_x3.png)
 
+# Downloads
+Files too big for git are in the [releases](https://github.com/marco-conciatori-public/yahboom_rdk_x3_robot/releases/latest), with their SHA-256 checksums:
+- `yolov8s_640x480_bernoulli2_nv12.bin`: the object detection model for the RDK X3's neural accelerator (BPU). It goes in `sunriseRobot/app_SunriseRobot/models/vision_models/`.
+- `RobotMobile.apk`: the Android phone app.
+- `RobotVR.apk`: the Meta Quest 3 app.
+
 # Hardware Modifications
 - My current robot uses a bigger chassis "Pendulous Mecanum wheel chassis (L)" (https://category.yahboom.net/collections/a-chassis-bracket/products/ros-chassis), which allows for more space for the components. It is also necessary to fit the robotic arm. 
 - the robotic arm DOFBOT-JetsonNANO (http://www.yahboom.net/study/Dofbot-Jetson_nano).
@@ -29,7 +35,7 @@ Finally, there is a step-by-step guide on how to recreate the robot from scratch
     - colcon build
   - Repeat the above steps on the robot after each change to the "src" folder.
 - The connection allows the user to control the robot using the VR gamepads, as well as view the robot's camera feed in AR.
-- The VR-side connection is implemented in Unity (the "RobotVR.apk" file). It can be directly installed on the VR device. It was built and tested only for Meta Quest 3 (https://www.meta.com/it/en/quest/quest-3/).
+- The VR-side connection is implemented in Unity (`RobotVR.apk`, in the [releases](https://github.com/marco-conciatori-public/yahboom_rdk_x3_robot/releases/latest)). It can be directly installed on the VR device. It was built and tested only for Meta Quest 3 (https://www.meta.com/it/en/quest/quest-3/). The phone app (`RobotMobile.apk`, same place) works the same way from an Android smartphone.
 
 # Main Application
 The "sunriseRobot" folder contains the main application for controlling the robot. It is built in python, and it has been greatly changed from the original.
