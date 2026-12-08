@@ -7,3 +7,6 @@ pc_tools/
 CLAUDE.md
 # app builds: published as GitHub release assets, not in git
 *.apk
+
+# local build output of the lidar SDK (colcon builds it from source)
+/src/lidar_pub/sdk/build/
