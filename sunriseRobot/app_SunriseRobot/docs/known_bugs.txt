@@ -6,13 +6,6 @@ more running processes, but something is still running, so the resources are not
 remains open. To stop all the processes the console must be closed (doing so manually, by remotely connecting to the
 robot, works). But I don't know how to do it automatically with code.
 
-- The setup and usage of the ikpy library for the arm's inverse kinematics calculations could be suboptimal. It is
-possible that one of the joints given as a free parameter is actually fixed, which would significantly speed up the
-response time.
-
-- Some of the pin buttons were sending signals even when they were not pressed (es. the button for changing mode).
-    - is it just a hardware problem of the buttons/cables, or is there a bug in the code?
-
 - Sometimes, after the robot is powered-on and ready, the arm does not move. That is because it is in the unlocked state
 (motors are disabled so you can move the arm manually). In this case it is sufficient to press the button for changing
 the arm state (start button by default), while in arm mode.
