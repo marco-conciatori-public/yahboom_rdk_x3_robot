@@ -21,6 +21,15 @@ a wi-fi network.
     - Add code to control the motor in autonomous mode (vision): if the target is found, try to center it. Also try to
     account for the possible forward movement.
 
+TOUCH PANEL (works and starts at boot; 5" 720x1280 HDMI screen, matches Waveshare's "5inch 720x1280 LCD")
+- Design a holder from the 3D drawing on the wiki (https://www.waveshare.com/wiki/5inch_720x1280_LCD): landscape,
+detachable with a longer cable, so it needs a quick release and the cables a connector or some slack.
+    - Longer cable: three cables go to the screen (HDMI, USB touch, power if the Jetson's USB is not enough). Passive
+    HDMI and USB 2.0 are fine for a couple of metres, but a long thin USB cable that also powers the screen drops
+    voltage (the flicker Waveshare warns about): test the screen on the final cable.
+- Find out how the "software backlight adjustment" works on Linux, and whether the backlight turns off when the HDMI
+signal is blanked. Decides whether the panel can have a "screen off when idle" feature.
+
 AUTONOMOUS MODE (SOUND)
 - If autonomous mode (sound) only reacts to voices, it should fix the problem of hearing and going towards its own
 motors.

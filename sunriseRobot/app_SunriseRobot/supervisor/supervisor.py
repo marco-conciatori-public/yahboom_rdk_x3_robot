@@ -1,5 +1,5 @@
 """
-Supervisor of the RDK X3 for the touch panel (see docs/touch_panel_plan.md, step 4).
+Supervisor of the RDK X3 for the touch panel.
 
 A small separate service (robot_supervisor.service) that knows nothing about the robot logic, so it keeps answering
 when the main app has crashed or hangs: it reports system stats and runs the recovery actions (restart the main

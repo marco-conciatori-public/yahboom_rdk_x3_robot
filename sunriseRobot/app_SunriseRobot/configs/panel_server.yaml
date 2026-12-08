@@ -1,7 +1,7 @@
 verbose: 1
 enabled: true
 
-# Touch panel endpoint (docs/touch_panel_plan.md, step 3). Bound to the static IP of the direct ethernet cable
+# Touch panel endpoint. Bound to the static IP of the direct ethernet cable
 # between the RDK X3 and the Jetson, so it is NOT exposed on wlan0 / hotspot / tailscale0.
 host: '192.168.10.11'
 port: 65436 # robot_link.endpoints.PANEL_PORT

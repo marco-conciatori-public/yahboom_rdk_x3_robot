@@ -1,5 +1,5 @@
 """
-Touch panel endpoint of the main app (see docs/touch_panel_plan.md, step 3).
+Touch panel endpoint of the main app.
 
 The panel (on the Jetson) connects here over the wired link. Per connection:
   - a sender thread pushes a status message every status_interval seconds (also the heartbeat) and sends the
