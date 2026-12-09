@@ -90,6 +90,20 @@ class RobotHead:
         # used by set_movement_with_duration to stop the robot after a certain time
         self.stop_timestamp = None
 
+        # What the touch panel's face reacts to, reported by ethernet_connection/panel_server.py. Plain attributes,
+        # each written by one thread and read by the panel server.
+        # time.monotonic() of the last command from anyone (note_command): the panel's screen sleeps when the
+        # robot has not been used for a while
+        self.last_command_time = None
+        # the last detection of the vision mode (VisionAgent), None outside it
+        self.vision_detection = None
+        # +1 each time the vision mode reaches its target (the jingle)
+        self.target_reached_count = 0
+        # True while the lidar holds the wheels back (ControllerLoop)
+        self.obstacle_stop = False
+        # the latest obstacles by sector of whichever lidar listener runs (publish_lidar), None before any
+        self.lidar_snapshot = None
+
         # buzzer, leds, and lights
         self.buzzer_is_active = False
         self.buzzer_state_changed = True
@@ -119,6 +133,19 @@ class RobotHead:
         self.led_3_pin = parameters['led_3_pin']
         # external RC LED light bar (headlight for the camera). May be None if unavailable.
         self.headlight = parameters.get('headlight')
+
+    def note_command(self) -> None:
+        """A command reached the robot: a controller input (Bindings.dispatch), a touch panel command or a function
+        call from the Jetson. The touch panel keeps its screen awake while the robot is in use."""
+        self.last_command_time = time.monotonic()
+
+    def publish_lidar(self, obstacles_by_sector, average_distance_by_sector, sector_angle: float,
+                      response_dist: float) -> None:
+        """The obstacles a lidar listener has just found, for the touch panel's HUD (its radar)."""
+        distances = [float(distance) if obstacle else None
+                     for obstacle, distance in zip(obstacles_by_sector, average_distance_by_sector)]
+        self.lidar_snapshot = {'time': time.monotonic(), 'sector_angle': float(sector_angle),
+                               'distances': distances, 'range': float(response_dist)}
 
     def start_voice_session(self, source: str) -> None:
         # Push-to-talk pressed (South button / app button A). First-one-wins: if a session from another

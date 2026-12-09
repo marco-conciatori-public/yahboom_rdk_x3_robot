@@ -258,6 +258,8 @@ class Bindings(object):
         if input_name not in inputs.ALL_INPUTS:
             self.unknown_input(name=input_name, value=value)
             return
+        # every input counts as using the robot, bound or not: it keeps the touch panel's screen awake
+        self.robot_head.note_command()
         adapter = self.lookup(input_name)
         if adapter is not None:
             adapter.handle(value)

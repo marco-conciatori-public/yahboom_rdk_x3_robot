@@ -132,6 +132,10 @@ class PanelConnection:
 
 
 class PanelServer:
+    # seconds after which the last lidar obstacles are no longer reported: every listener publishes several times a
+    # second while it runs
+    LIDAR_MAX_AGE = 2.0
+
     def __init__(self, robot_head, robot_body, internal_light=None, ethernet_server=None, **kwargs):
         parameters = args.import_args(yaml_path=gc.CONFIG_FOLDER_PATH + 'panel_server.yaml', **kwargs)
         self.enabled = parameters['enabled']
@@ -246,6 +250,7 @@ class PanelServer:
     def handle_command(self, connection: PanelConnection, name, command_args) -> None:
         """Called by a receiver thread for every command. Never blocks on another command."""
         command_id = command_args.get('id') if isinstance(command_args, dict) else None
+        self.robot_head.note_command()
         if name == panel.CMD_STOP:
             self._run(connection=connection, command_id=command_id, name=name, function=self._stop)
         elif name in self._handlers:
@@ -319,6 +324,7 @@ class PanelServer:
         """The status message args (layout in robot_link/panel.py). Each value is read on its own, so one
         unreadable value becomes None instead of losing the whole message."""
         head = self.robot_head
+        now = time.monotonic()
 
         def read(getter):
             try:
@@ -348,6 +354,15 @@ class PanelServer:
             'voice_session_active': read(lambda: head.voice_session_active),
             'voice_session_source': read(lambda: head.voice_session_source),
             'jetson_command_link': read(self._jetson_command_link),
+            # what the panel's face and HUD react to
+            'seconds_since_command': read(lambda: None if head.last_command_time is None
+                                          else round(now - head.last_command_time, 1)),
+            'moving': read(lambda: any(abs(speed) > 0.01 for speed in self.robot_body.get_motion_data())),
+            'obstacle_stop': read(lambda: bool(head.obstacle_stop)),
+            'vision': read(lambda: self._vision(now)),
+            'target_reached_count': read(lambda: head.target_reached_count),
+            'attitude': read(self._attitude),
+            'lidar': read(lambda: self._lidar(now)),
         }
         threads = read(thread_health.snapshot) or []
         summary = {}
@@ -361,6 +376,27 @@ class PanelServer:
             'threads': threads,
             'threads_summary': summary,
         }
+
+    def _vision(self, now: float):
+        """The last detection of the vision mode with its age, None outside that mode."""
+        detection = self.robot_head.vision_detection
+        if detection is None or self.robot_head.robot_mode != gc.MODE_AUTONOMOUS_VISION:
+            return None
+        report = {key: value for key, value in detection.items() if key != 'time'}
+        report['age'] = round(max(0.0, now - detection['time']), 2)
+        return report
+
+    def _attitude(self) -> dict:
+        roll, pitch, yaw = self.robot_body.get_imu_attitude_data()
+        return {'roll': round(roll, 1), 'pitch': round(pitch, 1), 'yaw': round(yaw, 1)}
+
+    def _lidar(self, now: float):
+        """The lidar's obstacles by sector, None when no listener has reported for LIDAR_MAX_AGE seconds (they all
+        stop when the lidar is switched off)."""
+        snapshot = self.robot_head.lidar_snapshot
+        if snapshot is None or now - snapshot['time'] > self.LIDAR_MAX_AGE:
+            return None
+        return {key: value for key, value in snapshot.items() if key != 'time'}
 
     def _jetson_command_link(self):
         if self.ethernet_server is None:

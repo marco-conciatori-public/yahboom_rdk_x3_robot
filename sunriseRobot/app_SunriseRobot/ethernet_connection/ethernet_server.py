@@ -12,8 +12,11 @@ from function_calls.function_caller import FunctionCaller
 
 
 class ConnectionHandler:
-    def __init__(self, function_caller: FunctionCaller, connection, address, number: int = None, verbose: int = 0):
+    def __init__(self, function_caller: FunctionCaller, connection, address, number: int = None, verbose: int = 0,
+                 on_command=None):
         self.function_caller = function_caller
+        # called for every command received (robot_head.note_command: the robot is in use)
+        self.on_command = on_command
         self.connection = connection
         self.address = address
         self.number = number
@@ -33,6 +36,8 @@ class ConnectionHandler:
                 # the client closed the connection (or framed an empty message)
                 self.close()
                 break
+            if self.on_command is not None:
+                self.on_command()
             try:
                 self.function_caller.call_function(function_name=command['name'], kwargs=command['args'])
             except Exception as e:
@@ -183,7 +188,8 @@ class EthernetServer:
                 connection=connection,
                 address=address,
                 number=self.connection_counter,
-                verbose=self.verbose
+                verbose=self.verbose,
+                on_command=self.robot_head.note_command,
             )
             self.active_connections.append(new_connection)
             new_connection.start()

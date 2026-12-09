@@ -103,6 +103,12 @@ class ControllerLoop(object):
                 if obstacles_by_sector is not None:
                     self.obstacles_by_sector = obstacles_by_sector
                     self.average_distance_by_sector = average_distance_by_sector
+                    self.robot_head.publish_lidar(
+                        obstacles_by_sector=obstacles_by_sector,
+                        average_distance_by_sector=average_distance_by_sector,
+                        sector_angle=self.lidar_listener.sector_angle,
+                        response_dist=self.lidar_listener.response_dist,
+                    )
                 if self.obstacles_by_sector is not None:
                     robot_direction = utils.calculate_robot_direction(
                         speed_x=self.robot_head.speed_x,
@@ -141,6 +147,7 @@ class ControllerLoop(object):
                             self.robot_body.set_beep(gc.SHORT_BEEP)
                             # allow only rotation
                             self.robot_body.set_car_motion(v_x=0, v_y=0, v_z=self.robot_head.speed_z)
+                            self.robot_head.obstacle_stop = True
                             if not self.obstacle_reported:
                                 self.obstacle_reported = True
                                 if self.verbose >= 1:
@@ -148,6 +155,7 @@ class ControllerLoop(object):
                                           f'sector {sector_num}), stopping the robot')
                             time.sleep(0.1)
                             return
+                self.robot_head.obstacle_stop = False
                 if self.obstacle_reported:
                     self.obstacle_reported = False
                     if self.verbose >= 1:
@@ -179,6 +187,7 @@ class ControllerLoop(object):
                         self.robot_head.state_lock.release()
 
         else:
+            self.robot_head.obstacle_stop = False
             time.sleep(2)
 
         time.sleep(self.loop_sleep_time)
@@ -247,3 +256,5 @@ class ControllerLoop(object):
                 print('Lidar listener already stopped')
         self.lidar_is_active = False
         self.robot_head.lidar_listener_status = 'inactive'
+        self.robot_head.obstacle_stop = False
+        self.obstacle_reported = False

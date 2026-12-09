@@ -240,6 +240,14 @@ class Rig(object):
         self.head.lidar_listener_status = 'inactive'
         self.head.speed_x = self.head.speed_y = self.head.speed_z = 0
         self.head.speed_coefficient = 1.0
+        # every dispatched input notes a command (it keeps the touch panel awake): counted here, not logged, so
+        # the logs of the other tests hold only the actions
+        self.head.command_count = 0
+
+        def note_command():
+            self.head.command_count += 1
+
+        self.head.note_command = note_command
 
         self.arm = FakePart(self.log, 'arm', returns={'get_safe_arm_angle_list': STORED_POSITION})
         self.arm.FOLDED_POSITION = ['folded']
@@ -583,6 +591,16 @@ def test_unknown_input_is_ignored():
     functions = rig.controller()
     functions.dispatch('button_does_not_exist', True)
     assert rig.take_log() == []
+    assert rig.head.command_count == 0
+
+
+def test_every_input_notes_a_command():
+    # what keeps the touch panel's screen awake while the robot is in use: bound or not, from any controller
+    rig = Rig('W')
+    send(rig.controller(), 'button_east', True)  # bound: headlight
+    send(rig.controller('quest'), 'button_west', True)  # unbound on the Quest in wheels
+    send(rig.controller('robot_buttons'), 'button_robot_blue', True)
+    assert rig.head.command_count == 3
 
 
 def test_connect_and_disconnect():

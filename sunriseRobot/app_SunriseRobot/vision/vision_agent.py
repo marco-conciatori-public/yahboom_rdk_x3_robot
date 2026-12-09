@@ -117,6 +117,7 @@ class VisionAgent(object):
         self.set_zero_speed()
         self.agent_active = False
         self._close_pipeline()
+        self.robot_head.vision_detection = None
 
         # turn off tri cable led
         if self.use_led_3_pin:
@@ -217,6 +218,9 @@ class VisionAgent(object):
         #     'distance_from_center_x': float [-1, 1],
         #     'distance_from_center_y': float [-1, 1],
         # }
+        self._publish_detection(target_info=target_info,
+                                state='found' if target_info['num_targets'] > 0 else 'not_found',
+                                detection_time=time.monotonic())
         if self.verbose >= 3:
             print(f'num_targets: {target_info["num_targets"]}')
         if target_info['num_targets'] > 0:
@@ -268,6 +272,7 @@ class VisionAgent(object):
                             return
                         if self.use_led_3_pin:
                             self.led_3_pin.set_color(gc.GREEN)
+                        self.robot_head.target_reached_count += 1
                         self.sound_effects.play('target_reached')
                     if self.target_distance == self.lidar_parameters['response_dist']:
                         print(f'Target farther than {self.target_distance} m')
@@ -314,6 +319,10 @@ class VisionAgent(object):
         self.target_distance = self.lidar_parameters['response_dist']
         obstacles_by_sector, average_distance_by_sector = self.lidar_listener.get_obstacles_by_sector()
         if obstacles_by_sector is not None:
+            self.robot_head.publish_lidar(obstacles_by_sector=obstacles_by_sector,
+                                          average_distance_by_sector=average_distance_by_sector,
+                                          sector_angle=self.lidar_listener.sector_angle,
+                                          response_dist=self.lidar_listener.response_dist)
             if obstacles_by_sector[0]:
                 self.target_distance = average_distance_by_sector[0]
             if obstacles_by_sector[-1]:
@@ -353,6 +362,8 @@ class VisionAgent(object):
         frame_time = result['frame_time']
         now = time.monotonic()
         speed_x, speed_z, state = self._tracking_command(target_info=target_info, now=now)
+        # frame_time is time.monotonic() in the worker process: the same clock, system-wide on Linux
+        self._publish_detection(target_info=target_info, state=state, detection_time=frame_time)
         if self.verbose >= 2:
             print(f'[tracking] {state}  x={target_info["distance_from_center_x"]:+.2f}  '
                   f'forward={speed_x:.2f}  steer={speed_z:+.2f}  frame age={(now - frame_time) * 1000:.0f} ms')
@@ -408,6 +419,7 @@ class VisionAgent(object):
         if state == TARGET_REACHED:
             if self.verbose >= 1:
                 print(f'Target reached! ({int(self.target_distance * 100)} cm)')
+            self.robot_head.target_reached_count += 1
             self.sound_effects.play('target_reached')
 
     def _return_to_user_mode(self) -> None:
@@ -416,7 +428,19 @@ class VisionAgent(object):
         # agent (camera / worker, lidar listener, headlight).
         self.set_zero_speed()
         if self.robot_head.set_mode(gc.MODE_USER_CONTROLLED, only_from=gc.MODE_AUTONOMOUS_VISION, beep=None):
+            self.robot_head.target_reached_count += 1
             self.sound_effects.play('target_reached')
+
+    def _publish_detection(self, target_info: dict, state: str, detection_time: float) -> None:
+        """The latest detection, for the touch panel (its eyes follow the target, its HUD shows it)."""
+        self.robot_head.vision_detection = {
+            'time': detection_time,
+            'state': state,
+            'num_targets': int(target_info['num_targets']),
+            'confidence': round(float(target_info['highest_confidence']), 3),
+            'target_x': round(float(target_info['distance_from_center_x']), 3),
+            'target_y': round(float(target_info['distance_from_center_y']), 3),
+        }
 
     def _send_motion(self, speed_x: float, speed_z: float) -> None:
         self.speed_x = speed_x
