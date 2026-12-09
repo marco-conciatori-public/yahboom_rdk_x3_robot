@@ -11,3 +11,9 @@ status_interval: 0.5 # robot_link.panel.STATUS_INTERVAL
 
 # if the server cannot bind (e.g. the wired link is not up yet), retry after this many seconds
 retry_interval: 20
+
+# The IMU attitude in the status: the motor board gives only the yaw, roll and pitch come from its accelerometer.
+# Their signs depend on how the IMU sits on the board: 1 or -1. Check with the panel's HUD (ROLL / PITCH): lifting
+# the front must make PITCH positive, lowering the right side must make ROLL positive.
+attitude_roll_sign: 1
+attitude_pitch_sign: 1

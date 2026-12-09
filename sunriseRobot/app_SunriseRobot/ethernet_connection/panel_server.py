@@ -14,6 +14,7 @@ The message layout is documented in robot_link/panel.py.
 Bound only to the wired link address (like the other servers to the Jetson), never to wlan0 / hotspot / tailscale.
 """
 
+import math
 import time
 import queue
 import socket
@@ -34,6 +35,19 @@ _KEEPALIVE_IDLE = 5      # seconds of silence before the first keepalive probe
 _KEEPALIVE_INTERVAL = 2  # seconds between probes
 _KEEPALIVE_COUNT = 3     # failed probes before the connection is dropped
 _USER_TIMEOUT_MS = 10000  # unacknowledged sent data for this long drops the connection
+
+
+def tilt_from_gravity(accel, roll_sign: int = 1, pitch_sign: int = 1):
+    """(roll, pitch) in degrees from the accelerometer, which at rest reads gravity: about (0, 0, -9.8) m/s² on
+    this motor board when the robot is level. roll > 0: the right side down, pitch > 0: the front up
+    (robot_link/panel.py). Which way the IMU's axes point on the board decides the signs: roll_sign and
+    pitch_sign (configs/panel_server.yaml) flip them. None when the accelerometer reads nothing (no reports)."""
+    ax, ay, az = accel
+    if math.sqrt(ax * ax + ay * ay + az * az) < 1.0:
+        return None
+    roll = math.degrees(math.atan2(-ay, -az))
+    pitch = math.degrees(math.atan2(-ax, math.hypot(ay, az)))
+    return roll * roll_sign, pitch * pitch_sign
 
 
 def _configure_socket(connection) -> None:
@@ -144,6 +158,8 @@ class PanelServer:
         self.port = parameters['port']
         self.status_interval = parameters['status_interval']
         self.retry_interval = parameters['retry_interval']
+        self.attitude_roll_sign = parameters['attitude_roll_sign']
+        self.attitude_pitch_sign = parameters['attitude_pitch_sign']
 
         self.robot_head = robot_head
         self.robot_body = robot_body
@@ -388,6 +404,13 @@ class PanelServer:
 
     def _attitude(self) -> dict:
         roll, pitch, yaw = self.robot_body.get_imu_attitude_data()
+        if roll == 0 and pitch == 0:
+            # this motor board's firmware works out only the yaw (integrating the gyro: it drifts, ~15°/min); its
+            # roll and pitch stay at exactly 0. They come from gravity instead (jumpy while the wheels accelerate).
+            tilt = tilt_from_gravity(self.robot_body.get_accelerometer_data(), self.attitude_roll_sign,
+                                     self.attitude_pitch_sign)
+            if tilt is not None:
+                roll, pitch = tilt
         return {'roll': round(roll, 1), 'pitch': round(pitch, 1), 'yaw': round(yaw, 1)}
 
     def _lidar(self, now: float):
