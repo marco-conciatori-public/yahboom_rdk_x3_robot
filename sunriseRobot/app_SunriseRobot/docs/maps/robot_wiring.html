@@ -63,7 +63,7 @@
     {"id": "motors", "parent": "rdk_side", "label": "4 wheel motors", "image": "images/wiring/motors.png",
      "box": [30, 60, 190, 124], "detail": "mecanum wheels, motors with encoders"},
     {"id": "arm", "parent": "rdk_side", "label": "Arm (DOFBOT)", "image": "images/wiring/arm.png",
-     "box": [50, 230, 150, 137], "detail": "6 serial bus servos, on the motor board's servo port",
+     "box": [50, 230, 150, 137], "detail": "6 serial bus servos; one 3-pin cable to the motor board's servo port",
      "info": "Servo 5 turns the gripper (270 degrees), servo 6 opens and closes it. The arm camera rides on the arm but is wired to the Jetson."},
     {"id": "rosmaster", "parent": "rdk_side", "label": "Motor driver board", "kind": "board", "image": "images/wiring/rosmaster.png",
      "box": [320, 70, 260, 182],
@@ -179,7 +179,7 @@
 
     {"from": "rosmaster", "to": "motors", "layer": "drive", "label": "motors"},
     {"from": "rosmaster", "to": "arm", "layer": "drive", "label": "servo bus",
-     "info": "The app sends the arm commands to the motor board over its serial port; the servos report their angles back."},
+     "info": "A single 3-pin cable on the board's serial servo port carries both the servos' power and the bus. The app sends the arm commands to the motor board over its serial port; the servos report their angles back. The arm kit's own expansion board, on the Jetson side, does not drive it."},
 
     {"from": "rosmaster", "to": "via_hub", "layer": "usb", "label": "USB serial",
      "info": "CH340 USB-serial (1a86:7523), /dev/ttyUSB0, 115200 baud: RobotBody's link to the board."},
