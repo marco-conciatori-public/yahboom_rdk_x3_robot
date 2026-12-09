@@ -104,7 +104,10 @@ def test_gpio_pins_match_global_constants():
 
 
 def test_ethernet_ports_match_robot_link():
-    ports = sorted(value for name, value in vars(endpoints).items() if name.endswith('_PORT'))
+    # the ports of the wired link: one with a host of its own elsewhere (JETSON_APP_PORT, on the Jetson itself,
+    # JETSON_APP_HOST) never goes through the cable
+    ports = sorted(value for name, value in vars(endpoints).items() if name.endswith('_PORT') and
+                   getattr(endpoints, name[:-len('PORT')] + 'HOST', endpoints.ROBOT_HOST) == endpoints.ROBOT_HOST)
     links = [link for link in load()['links'] if 'ports' in link]
     assert len(links) == 1, 'one link (the Ethernet cable) lists the TCP ports'
     assert sorted(links[0]['ports']) == ports, f'diagram {sorted(links[0]["ports"])}, robot_link {ports}'
