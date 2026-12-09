@@ -13,7 +13,7 @@
 
   const SVG = 'http://www.w3.org/2000/svg';
   const XHTML = 'http://www.w3.org/1999/xhtml';
-  const GAP = 7; // between parallel lines of different layers
+  const GAP = 16; // between parallel lines of different layers
   const CAPTION = 22; // height of a picture's caption (one line), more with `sub`
   const CAPTION_SUB = 38;
 
@@ -60,17 +60,29 @@
     };
   }
 
-  function writeState(next) {
+  function hashOf(next) {
     const hash = new URLSearchParams();
     if (next.view !== root.id) hash.set('view', next.view);
     if (next.off.size) hash.set('off', [...next.off].join(','));
     if (next.selected) hash.set('sel', next.selected);
-    const text = hash.toString();
+    return hash.toString();
+  }
+
+  function writeState(next) {
+    const text = hashOf(next);
     if (text !== location.hash.slice(1)) location.hash = text;
     else draw();
   }
 
+  // selecting a part only restyles the view in place (no redraw), and updates the URL without a history step
+  function select(id) {
+    state = {...state, selected: id};
+    history.replaceState(null, '', `#${hashOf(state)}`);
+    applySelection();
+  }
+
   let state = readState();
+  let drawn = null; // the view on screen: {model, visibleEdges, boxes: id -> element, edges: [{edge, g}]}
 
   // ---------- what one view shows ----------
   function viewModel(view) {
@@ -159,15 +171,16 @@
     const cb = centre(boxB);
     const first = route[0] || cb;
     const last = route[route.length - 1] || ca;
-    // shift parallel lines sideways (perpendicular to the first / last segment)
-    const shift = (p, q, b) => {
-      const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    // shift parallel lines sideways, perpendicular to the first / last segment taken in the a -> b direction at
+    // both ends (taken from each end, the two shifts point opposite ways and the lines cross in the middle)
+    const shift = (p, from, to, b) => {
+      const len = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
       const limit = Math.min(b[2], b[3]) / 2 - 4;
       const o = Math.max(-limit, Math.min(limit, offset));
-      return [p[0] - ((q[1] - p[1]) / len) * o, p[1] + ((q[0] - p[0]) / len) * o];
+      return [p[0] - ((to[1] - from[1]) / len) * o, p[1] + ((to[0] - from[0]) / len) * o];
     };
-    const startInside = shift(ca, first, boxA);
-    const endInside = shift(cb, last, boxB);
+    const startInside = shift(ca, ca, first, boxA);
+    const endInside = shift(cb, last, cb, boxB);
     const mid = route.map((p, i) => {
       const prev = i === 0 ? ca : route[i - 1];
       const next = i === route.length - 1 ? cb : route[i + 1];
@@ -253,7 +266,8 @@
 
   // show a node where it is a box: in its parent's view, selected
   function reveal(id) {
-    goTo(nodes.get(id).parent, id);
+    if (nodes.get(id).parent === state.view) select(id);
+    else goTo(nodes.get(id).parent, id);
   }
 
   function drawCrumbs() {
@@ -304,7 +318,7 @@
   function drawFigure(model) {
     figure.textContent = '';
     const problems = [...model.problems];
-    const svg = el(SVG, 'svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', class: 'view'}, figure);
+    const svg = el(SVG, 'svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', class: drawn && drawn.model.container === model.container ? '' : 'view'}, figure);
     el(SVG, 'title', {}, svg).textContent = model.container.label;
     const defs = el(SVG, 'defs', {}, svg);
     const pattern = el(SVG, 'pattern', {id: 'ghost-hatch', width: 8, height: 8, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)'}, defs);
@@ -327,9 +341,7 @@
       shown.add(edge.a);
       shown.add(edge.b);
     }
-    const selected = state.selected;
-    const selectedKey = selected && (model.items.has(selected) ? selected : null);
-    const touches = (edge) => !selectedKey || edge.a === selectedKey || edge.b === selectedKey;
+    drawn = {model, visibleEdges, boxes: new Map(), edges: []};
 
     // parallel lines: edges between the same two boxes get side offsets
     const pairs = new Map();
@@ -367,7 +379,8 @@
       const layer = layers.get(edge.layer);
       const points = edgePoints(edge, model, edge.offset);
       const dashed = edge.links.some((link) => link.unverified);
-      const g = el(SVG, 'g', {class: 'edge' + (touches(edge) ? '' : ' dim'), tabindex: renderMode ? null : 0}, lineLayer);
+      const g = el(SVG, 'g', {class: 'edge', tabindex: renderMode ? null : 0}, lineLayer);
+      drawn.edges.push({edge, g});
       const d = points.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ');
       el(SVG, 'polyline', {points: d, class: 'hit'}, g);
       el(SVG, 'polyline', {points: d, fill: 'none', stroke: layer.color, 'stroke-width': 2.4,
@@ -401,14 +414,15 @@
           }
         }
       }
-      const text = el(SVG, 'text', {x: at[0], y: at[1] + 4, class: 'edge-label' + (touches(edge) ? '' : ' dim'), fill: layer.text || layer.color}, labelLayer);
+      const text = el(SVG, 'text', {x: at[0], y: at[1] + 4, class: 'edge-label', fill: layer.text || layer.color}, labelLayer);
+      drawn.edges.push({edge, g: text});
       text.textContent = edgeLabel(edge);
       labelBoxes.push({text, edge});
     }
 
     for (const item of model.items.values()) {
       if (!shown.has(item.id)) continue;
-      drawBox(boxLayer, item, selectedKey, visibleEdges, problems);
+      drawBox(boxLayer, item, problems);
     }
 
     drawLegend(svg, visibleEdges, problems);
@@ -438,25 +452,37 @@
 
     if (!renderMode) {
       svg.addEventListener('click', () => {
-        if (state.selected) writeState({view: state.view, off: state.off, selected: null});
+        if (state.selected) select(null);
       });
     }
+    applySelection();
   }
 
-  function drawBox(parent, item, selectedKey, visibleEdges, problems) {
+  // the selected part is highlighted, what it is not connected to fades
+  function applySelection() {
+    if (!drawn) return;
+    const {model, visibleEdges} = drawn;
+    const key = state.selected && model.items.has(state.selected) ? state.selected : null;
+    const touches = (edge) => !key || edge.a === key || edge.b === key;
+    for (const {edge, g} of drawn.edges) g.classList.toggle('dim', !touches(edge));
+    for (const [id, g] of drawn.boxes) {
+      const connected = !key || key === id || visibleEdges.some((edge) => touches(edge) && (edge.a === id || edge.b === id));
+      g.classList.toggle('selected', key === id);
+      g.classList.toggle('dim', !connected);
+    }
+    showView(model);
+  }
+
+  function drawBox(parent, item, problems) {
     const node = item.node;
-    const [x, y, w, h] = item.box;
     const container = !item.ghost && isContainer(node.id);
-    const connected = !selectedKey || selectedKey === item.id
-      || visibleEdges.some((edge) => (edge.a === selectedKey && edge.b === item.id) || (edge.b === selectedKey && edge.a === item.id));
     const classes = ['box', `kind-${node.kind || 'device'}`];
     if (item.ghost) classes.push('ghost');
     if (container) classes.push('container');
     if (node.unverified) classes.push('unverified');
-    if (selectedKey === item.id) classes.push('selected');
-    if (!connected) classes.push('dim');
     if (node.image) classes.push('picture');
     const g = el(SVG, 'g', {class: classes.join(' '), tabindex: renderMode ? null : 0}, parent);
+    drawn.boxes.set(item.id, g);
     if (node.image) {
       drawPicture(g, item, container, problems);
     } else {
@@ -466,7 +492,7 @@
     const activate = () => {
       if (item.ghost) reveal(node.id);
       else if (container) goTo(node.id);
-      else writeState({view: state.view, off: state.off, selected: state.selected === item.id ? null : item.id});
+      else select(state.selected === item.id ? null : item.id);
     };
     g.addEventListener('click', (event) => {
       event.stopPropagation();
@@ -475,9 +501,15 @@
     g.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') activate();
     });
-    g.addEventListener('mouseenter', () => {
-      if (!state.selected) showNode(item);
-    });
+    // a part you can only select shows its details when clicked; one you go into (or to) also on pointing
+    if (item.ghost || container) {
+      g.addEventListener('mouseenter', () => {
+        if (!state.selected) showNode(item);
+      });
+      g.addEventListener('mouseleave', () => {
+        if (!state.selected) showView(drawn.model);
+      });
+    }
   }
 
   function ghostText(item) {
@@ -614,8 +646,8 @@
     }
     panel.textContent = '';
     nodeText(model.container);
-    el(XHTML, 'p', {class: 'hint'}, panel).textContent = 'Point at a box for its details, click a line for the link, '
-      + 'click a box marked "open" to go inside. Grey boxes are outside this view.';
+    el(XHTML, 'p', {class: 'hint'}, panel).textContent = 'Click a part or a line for its details, a part marked "open" '
+      + 'to go inside. Grey parts are outside this view: click one to go there.';
   }
 
   function drawQuestions() {
