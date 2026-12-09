@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 210">
+  <!-- a phone running the robot app, drawn for the wiring diagram -->
+  <rect x="8" y="6" width="104" height="198" rx="16" fill="#1c1f23" stroke="#000" stroke-width="2"/>
+  <rect x="15" y="20" width="90" height="170" rx="6" fill="#e7f5ff"/>
+  <rect x="38" y="11" width="44" height="4" rx="2" fill="#495057"/>
+  <rect x="22" y="28" width="76" height="52" rx="4" fill="#1971c2"/>
+  <circle cx="40" cy="140" r="20" fill="#ced4da" stroke="#868e96" stroke-width="2"/><circle cx="40" cy="140" r="8" fill="#495057"/>
+  <circle cx="84" cy="128" r="9" fill="#2f9e44"/><circle cx="84" cy="156" r="9" fill="#e8590c"/>
+  <rect x="22" y="92" width="76" height="8" rx="4" fill="#a5d8ff"/>
+</svg>

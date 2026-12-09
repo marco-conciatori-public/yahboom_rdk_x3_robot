@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 90">
+  <!-- COB LED strip, drawn for the wiring diagram -->
+  <defs><linearGradient id="glow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3bf"/><stop offset="0.5" stop-color="#ffd43b"/><stop offset="1" stop-color="#fcc419"/></linearGradient></defs>
+  <rect x="8" y="30" width="262" height="32" rx="5" fill="#f8f9fa" stroke="#adb5bd" stroke-width="2"/>
+  <rect x="18" y="38" width="242" height="16" rx="8" fill="url(#glow)" stroke="#f59f00" stroke-width="1.5"/>
+  <path d="M268 40c24 0 30-14 44-14" fill="none" stroke="#e03131" stroke-width="4"/>
+  <path d="M268 52c24 0 30 14 44 14" fill="none" stroke="#212529" stroke-width="4"/>
+</svg>

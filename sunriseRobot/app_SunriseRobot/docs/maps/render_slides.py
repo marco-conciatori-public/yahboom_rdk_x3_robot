@@ -43,19 +43,21 @@ def page_data(page: Path, script_id: str):
 
 
 def pictures(page: Path) -> list:
-    """(url query, output name) of every picture of a page: map slides in each language, wiring views in English."""
+    """(url query, output name, (width, height)) of every picture of a page: map slides in each language, wiring
+    views in English at the diagram's canvas size."""
     out = []
     data = page_data(page, 'map')
     if data:
         for language in LANGUAGES:
             for slide in data['slides']:
-                out.append((f'lang={language}&slide={quote(slide["id"])}', f'{page.stem}_{slide["id"]}_{language}.png'))
+                out.append((f'lang={language}&slide={quote(slide["id"])}', f'{page.stem}_{slide["id"]}_{language}.png',
+                            (960, 540)))
     data = page_data(page, 'wiring')
     if data:
         views = sorted({node['parent'] for node in data['nodes'] if node.get('parent')},
                        key=[node['id'] for node in data['nodes']].index)
         for view in views:
-            out.append((f'render&view={quote(view)}', f'{page.stem}_{view}.png'))
+            out.append((f'render&view={quote(view)}', f'{page.stem}_{view}.png', tuple(data.get('canvas', (960, 540)))))
     return out
 
 
@@ -71,11 +73,11 @@ def main() -> int:
     OUTPUT_FOLDER.mkdir(exist_ok=True)
     failed = 0
     for page in sorted(MAPS_FOLDER.glob('*.html')):
-        for query, name in pictures(page):
+        for query, name, (width, height) in pictures(page):
             url = f'{page.as_uri()}?{query}'
             target = OUTPUT_FOLDER / name
             target.unlink(missing_ok=True)  # so a failed screenshot is not hidden by an old one
-            chrome(f'--force-device-scale-factor={SCALE}', '--window-size=960,540', f'--screenshot={target}', url)
+            chrome(f'--force-device-scale-factor={SCALE}', f'--window-size={width},{height}', f'--screenshot={target}', url)
             problems = re.search(r'data-problems="([^"]*)"', chrome('--dump-dom', url))
             note = ''
             if problems and problems.group(1):

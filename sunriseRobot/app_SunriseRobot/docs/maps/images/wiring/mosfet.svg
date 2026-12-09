@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 150">
+  <!-- MOSFET trigger module, drawn for the wiring diagram -->
+  <rect x="10" y="30" width="220" height="110" rx="6" fill="#1c5bb8" stroke="#123d7d" stroke-width="2.5"/>
+  <g fill="#123d7d"><circle cx="22" cy="42" r="5"/><circle cx="218" cy="42" r="5"/><circle cx="22" cy="128" r="5"/><circle cx="218" cy="128" r="5"/></g>
+  <rect x="18" y="62" width="44" height="58" rx="3" fill="#2f9e44" stroke="#1b5e2a" stroke-width="2"/>
+  <rect x="178" y="62" width="44" height="58" rx="3" fill="#2f9e44" stroke="#1b5e2a" stroke-width="2"/>
+  <g fill="#ced4da" stroke="#495057" stroke-width="1.5"><circle cx="40" cy="78" r="8"/><circle cx="40" cy="104" r="8"/><circle cx="200" cy="78" r="8"/><circle cx="200" cy="104" r="8"/></g>
+  <g stroke="#495057" stroke-width="2"><path d="M34 78h12M34 104h12M194 78h12M194 104h12"/></g>
+  <rect x="98" y="6" width="44" height="34" rx="3" fill="#ced4da" stroke="#6c757d" stroke-width="2"/>
+  <circle cx="120" cy="20" r="6" fill="#868e96" stroke="#495057"/>
+  <rect x="96" y="38" width="48" height="50" rx="3" fill="#212529" stroke="#000" stroke-width="1.5"/>
+  <g stroke="#adb5bd" stroke-width="4"><path d="M108 88v20M120 88v20M132 88v20"/></g>
+  <rect x="94" y="116" width="52" height="16" rx="2" fill="#111"/>
+  <g fill="#fab005"><rect x="101" y="120" width="6" height="8"/><rect x="117" y="120" width="6" height="8"/><rect x="133" y="120" width="6" height="8"/></g>
+  <circle cx="160" cy="48" r="5" fill="#ff6b6b" stroke="#c92a2a"/>
+</svg>

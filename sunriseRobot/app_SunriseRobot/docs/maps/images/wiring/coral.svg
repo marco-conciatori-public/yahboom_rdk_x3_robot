@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 130">
+  <!-- Coral USB Accelerator, drawn for the wiring diagram -->
+  <defs><linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ced4da"/></linearGradient>
+  <linearGradient id="fin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9ecef"/><stop offset="1" stop-color="#adb5bd"/></linearGradient></defs>
+  <rect x="14" y="34" width="190" height="70" rx="16" fill="url(#body)" stroke="#868e96" stroke-width="2.5"/>
+  <rect x="40" y="42" width="140" height="54" rx="6" fill="url(#fin)" stroke="#868e96" stroke-width="1.5"/>
+  <g stroke="#868e96" stroke-width="2.5"><path d="M54 46v46M68 46v46M82 46v46M96 46v46M110 46v46M124 46v46M138 46v46M152 46v46M166 46v46"/></g>
+  <rect x="202" y="58" width="22" height="22" rx="6" fill="#868e96" stroke="#495057" stroke-width="2"/>
+  <rect x="210" y="64" width="10" height="10" rx="2" fill="#343a40"/>
+  <path d="M24 60c4-8 10-8 12 0c2-8 8-8 10 0c-2 10-8 16-11 18c-3-2-9-8-11-18z" fill="#f76707"/>
+</svg>

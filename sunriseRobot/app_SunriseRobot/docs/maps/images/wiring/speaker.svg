@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <!-- a small speaker with a 3.5 mm jack, drawn for the wiring diagram -->
+  <defs><radialGradient id="cone" cx="45%" cy="40%"><stop offset="0" stop-color="#868e96"/><stop offset="0.6" stop-color="#343a40"/><stop offset="1" stop-color="#1c1f23"/></radialGradient></defs>
+  <rect x="40" y="10" width="120" height="170" rx="16" fill="#2b2f33" stroke="#111315" stroke-width="3"/>
+  <circle cx="100" cy="68" r="18" fill="#495057" stroke="#111315" stroke-width="2"/>
+  <circle cx="100" cy="68" r="8" fill="#212529"/>
+  <circle cx="100" cy="124" r="40" fill="url(#cone)" stroke="#111315" stroke-width="3"/>
+  <circle cx="100" cy="124" r="13" fill="#495057" stroke="#212529" stroke-width="2"/>
+  <path d="M40 160c-20 0-24 14-24 26" fill="none" stroke="#212529" stroke-width="4"/>
+  <rect x="10" y="184" width="12" height="12" rx="2" fill="#343a40"/>
+</svg>

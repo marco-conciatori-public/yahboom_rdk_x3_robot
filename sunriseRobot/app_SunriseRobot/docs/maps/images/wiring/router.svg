@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160">
+  <!-- a Wi-Fi router, drawn for the wiring diagram -->
+  <g stroke="#212529" stroke-width="9" stroke-linecap="round"><path d="M60 92L38 18M120 90V10M180 92l22-74"/></g>
+  <rect x="20" y="88" width="200" height="54" rx="12" fill="#f1f3f5" stroke="#868e96" stroke-width="2.5"/>
+  <rect x="20" y="124" width="200" height="18" rx="6" fill="#dee2e6"/>
+  <g fill="#40c057"><circle cx="70" cy="110" r="5"/><circle cx="92" cy="110" r="5"/><circle cx="114" cy="110" r="5"/></g>
+  <circle cx="136" cy="110" r="5" fill="#fab005"/>
+  <g fill="none" stroke="#1971c2" stroke-width="3" stroke-linecap="round"><path d="M160 112a12 12 0 0 1 24 0M154 112a18 18 0 0 1 36 0"/></g>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 150">
+  <!-- a 3S LiPo battery pack, drawn for the wiring diagram -->
+  <defs><linearGradient id="pack" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#495057"/><stop offset="1" stop-color="#212529"/></linearGradient></defs>
+  <rect x="10" y="30" width="180" height="100" rx="10" fill="url(#pack)" stroke="#000" stroke-width="2"/>
+  <rect x="10" y="62" width="180" height="36" fill="#fab005"/>
+  <g fill="#212529"><rect x="24" y="72" width="40" height="16" rx="2"/><rect x="72" y="72" width="70" height="6" rx="3"/><rect x="72" y="82" width="50" height="6" rx="3"/></g>
+  <path d="M190 58c24 0 26-24 40-24" fill="none" stroke="#e03131" stroke-width="6"/>
+  <path d="M190 72c26 0 28-14 40-14" fill="none" stroke="#212529" stroke-width="6"/>
+  <path d="M190 108c18 0 22 20 34 20" fill="none" stroke="#ced4da" stroke-width="3"/>
+  <rect x="222" y="120" width="14" height="14" rx="2" fill="#f8f9fa" stroke="#868e96"/>
+</svg>

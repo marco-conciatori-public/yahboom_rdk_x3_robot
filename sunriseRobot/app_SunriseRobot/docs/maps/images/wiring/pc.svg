@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 170">
+  <!-- a laptop, drawn for the wiring diagram -->
+  <rect x="40" y="8" width="180" height="120" rx="8" fill="#1c1f23" stroke="#000" stroke-width="2"/>
+  <rect x="50" y="18" width="160" height="100" rx="2" fill="#212d3b"/>
+  <g stroke-width="5" stroke-linecap="round"><path d="M62 34h40" stroke="#69db7c"/><path d="M62 48h90" stroke="#ced4da"/>
+  <path d="M62 62h70" stroke="#ced4da"/><path d="M62 76h100" stroke="#74c0fc"/><path d="M62 90h56" stroke="#ced4da"/><path d="M62 104h14" stroke="#69db7c"/></g>
+  <path d="M20 132h220l-14 26H34z" fill="#ced4da" stroke="#868e96" stroke-width="2"/>
+  <rect x="108" y="136" width="44" height="6" rx="3" fill="#adb5bd"/>
+</svg>

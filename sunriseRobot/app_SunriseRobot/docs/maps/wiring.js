@@ -3,19 +3,22 @@
  * One view per node that has children: its children as boxes, every link between them, and the links that leave
  * the view drawn to grey "outside" boxes (the node on the other side, at the level where the two paths meet).
  * Click a box with children to go inside, a box or a line for its details; layers switch link kinds on and off.
- * ?render (used by render_slides.py) draws only the 960 x 540 picture and reports layout problems in
- * body[data-problems].
+ * A node with an `image` is drawn as that picture with a caption under it; a view can have a `backdrop` picture
+ * (a board) with its parts as small labels pointing at its connectors (`pointer`).
+ * ?render (used by render_slides.py) draws only the picture (data.canvas, e.g. 1440 x 810) and reports layout
+ * problems in body[data-problems].
  */
 (() => {
   'use strict';
 
   const SVG = 'http://www.w3.org/2000/svg';
   const XHTML = 'http://www.w3.org/1999/xhtml';
-  const W = 960;
-  const H = 540;
   const GAP = 7; // between parallel lines of different layers
+  const CAPTION = 22; // height of a picture's caption (one line), more with `sub`
+  const CAPTION_SUB = 38;
 
   const data = JSON.parse(document.getElementById('wiring').textContent);
+  const [W, H] = data.canvas || [960, 540];
   const nodes = new Map(data.nodes.map((node) => [node.id, node]));
   const layers = new Map(data.layers.map((layer) => [layer.id, layer]));
   const root = data.nodes.find((node) => !node.parent);
@@ -110,7 +113,7 @@
     let stack = 60;
     for (const item of items.values()) {
       if (!item.box) {
-        item.box = [W - 170, stack, 160, 40];
+        item.box = [W - 190, stack, 180, 44];
         stack += 48;
       }
     }
@@ -119,6 +122,13 @@
 
   // ---------- geometry ----------
   const centre = (b) => [b[0] + b[2] / 2, b[1] + b[3] / 2];
+  const captionSub = (item) => (item.ghost ? ghostText(item) : item.node.sub);
+  const captionHeight = (item) => (captionSub(item) ? CAPTION_SUB : CAPTION);
+  // the rectangle lines attach to: a picture without its caption, otherwise the whole box
+  const anchorOf = (item) => {
+    const [x, y, w, h] = item.box;
+    return item.node.image ? [x, y, w, h - captionHeight(item)] : item.box;
+  };
 
   // where the segment from `inside` (a point in box b) towards `toward` crosses the border of b
   function exitPoint(b, inside, toward) {
@@ -134,8 +144,8 @@
   }
 
   function edgePoints(edge, model, offset) {
-    const boxA = model.items.get(edge.a).box;
-    const boxB = model.items.get(edge.b).box;
+    const boxA = anchorOf(model.items.get(edge.a));
+    const boxB = anchorOf(model.items.get(edge.b));
     // a route is written from the link's `from` side; flip it when this edge runs the other way
     let route = [];
     for (const link of edge.links) {
@@ -164,9 +174,16 @@
       const len = Math.hypot(next[0] - prev[0], next[1] - prev[1]) || 1;
       return [p[0] - ((next[1] - prev[1]) / len) * offset, p[1] + ((next[0] - prev[0]) / len) * offset];
     });
-    const start = exitPoint(boxA, startInside, mid[0] || endInside);
-    const end = exitPoint(boxB, endInside, mid[mid.length - 1] || startInside);
+    const start = leave(model.items.get(edge.a), boxA, startInside, mid[0] || endInside);
+    const end = leave(model.items.get(edge.b), boxB, endInside, mid[mid.length - 1] || startInside);
     return [start, ...mid, end];
+  }
+
+  // a line leaving a picture downwards starts under its caption, so it does not cross the name
+  function leave(item, anchor, inside, toward) {
+    const point = exitPoint(anchor, inside, toward);
+    if (item.node.image && Math.abs(point[1] - (anchor[1] + anchor[3])) < 0.5) return exitPoint(item.box, inside, toward);
+    return point;
   }
 
   // ---------- drawing helpers ----------
@@ -199,6 +216,8 @@
     if (renderMode) {
       document.body.classList.add('render');
       figure = el(XHTML, 'div', {class: 'figure'}, main);
+      figure.style.width = `${W}px`;
+      figure.style.height = `${H}px`;
       return;
     }
     header = el(XHTML, 'header', {}, main);
@@ -210,6 +229,8 @@
       if (location.pathname.endsWith(file)) link.classList.add('current');
     }
     el(XHTML, 'p', {class: 'intro'}, header).textContent = data.intro;
+    el(XHTML, 'p', {class: 'small-screen'}, header).textContent = 'This diagram needs a big screen: open it on a computer, '
+      + 'or widen the window.';
     crumbs = el(XHTML, 'nav', {class: 'crumbs', 'aria-label': 'Where you are'}, header);
     layerBar = el(XHTML, 'div', {class: 'layer-bar', role: 'group', 'aria-label': 'Layers'}, header);
     const layout = el(XHTML, 'div', {class: 'layout'}, main);
@@ -293,6 +314,11 @@
 
     const title = el(SVG, 'text', {x: 20, y: 32, class: 'view-title'}, svg);
     title.textContent = model.container.title || model.container.label;
+    const backdrop = model.container.backdrop;
+    if (backdrop) {
+      const [bx, by, bw, bh] = backdrop.box;
+      el(SVG, 'image', {href: backdrop.src, x: bx, y: by, width: bw, height: bh, preserveAspectRatio: 'xMidYMid meet', class: 'backdrop'}, svg);
+    }
 
     // which items and edges are shown
     const visibleEdges = model.edges.filter((edge) => layerOn(edge.layer));
@@ -323,6 +349,15 @@
       });
     }
 
+    // parts of a backdrop picture point at their place on it, like the manuals' interface pages
+    const pointerLayer = el(SVG, 'g', {class: 'pointers'}, svg);
+    for (const item of model.items.values()) {
+      if (item.ghost || !item.node.pointer) continue;
+      const target = item.node.pointer;
+      const from = exitPoint(anchorOf(item), centre(anchorOf(item)), target);
+      el(SVG, 'line', {x1: from[0], y1: from[1], x2: target[0], y2: target[1]}, pointerLayer);
+      el(SVG, 'circle', {cx: target[0], cy: target[1], r: 3.5}, pointerLayer);
+    }
     const lineLayer = el(SVG, 'g', {class: 'lines'}, svg);
     const boxLayer = el(SVG, 'g', {class: 'boxes'}, svg);
     const labelLayer = el(SVG, 'g', {class: 'edge-labels'}, svg);
@@ -383,7 +418,7 @@
     const overlap = (p, q) => p[0] < q[0] + q[2] && q[0] < p[0] + p[2] && p[1] < q[1] + q[3] && q[1] < p[1] + p[3];
     rects.forEach((r, i) => {
       const [x, y, w, h] = r.b;
-      if (x < 0 || y < 44 || x + w > W || y + h > H - 34) problems.push(`${r.id} outside the drawing area`);
+      if (x < 0 || y < 44 || x + w > W || y + h > H - 30) problems.push(`${r.id} outside the drawing area`);
       for (const other of rects.slice(i + 1)) if (overlap(r.b, other.b)) problems.push(`${r.id} overlaps ${other.id}`);
     });
     labelBoxes.forEach(({text, edge}, i) => {
@@ -420,22 +455,13 @@
     if (node.unverified) classes.push('unverified');
     if (selectedKey === item.id) classes.push('selected');
     if (!connected) classes.push('dim');
+    if (node.image) classes.push('picture');
     const g = el(SVG, 'g', {class: classes.join(' '), tabindex: renderMode ? null : 0}, parent);
-    if (container) el(SVG, 'rect', {x: x + 5, y: y + 5, width: w, height: h, rx: 7, class: 'stack'}, g);
-    el(SVG, 'rect', {x, y, width: w, height: h, rx: 7, class: 'frame'}, g);
-    const fo = el(SVG, 'foreignObject', {x, y, width: w, height: h}, g);
-    const div = el(XHTML, 'div', {class: 'box-text'}, fo);
-    el(XHTML, 'b', {}, div).textContent = node.label + (node.unverified ? ' ?' : '');
-    if (item.ghost) {
-      const ends = [...item.ends].filter((id) => id !== node.id);
-      const text = ends.length === 0 ? (node.short || '') : ends.length <= 2 ? '→ ' + ends.map((id) => nodes.get(id).label).join(', ') : `→ ${ends.length} parts inside`;
-      if (text) el(XHTML, 'span', {}, div).textContent = text;
-    } else if (node.detail) {
-      el(XHTML, 'span', {}, div).textContent = node.detail;
+    if (node.image) {
+      drawPicture(g, item, container, problems);
+    } else {
+      drawTextBox(g, item, container, problems);
     }
-    if (container) el(XHTML, 'em', {class: 'open'}, div).textContent = 'open ›';
-    if (div.scrollHeight > h + 1 || div.scrollWidth > w + 1) problems.push(`text of ${item.id} does not fit`);
-
     if (renderMode) return;
     const activate = () => {
       if (item.ghost) reveal(node.id);
@@ -452,6 +478,49 @@
     g.addEventListener('mouseenter', () => {
       if (!state.selected) showNode(item);
     });
+  }
+
+  function ghostText(item) {
+    const ends = [...item.ends].filter((id) => id !== item.node.id);
+    if (ends.length === 0) return '';
+    return ends.length <= 2 ? '→ ' + ends.map((id) => nodes.get(id).label).join(', ') : `→ ${ends.length} parts inside`;
+  }
+
+  function drawPicture(g, item, container, problems) {
+    const node = item.node;
+    const [x, y, w, h] = item.box;
+    const capH = captionHeight(item);
+    el(SVG, 'rect', {x: x - 6, y: y - 6, width: w + 12, height: h + 12, rx: 12, class: 'frame'}, g);
+    el(SVG, 'image', {href: node.image, x, y, width: w, height: h - capH, preserveAspectRatio: 'xMidYMid meet', class: 'art'}, g);
+    const fo = el(SVG, 'foreignObject', {x: x - 20, y: y + h - capH, width: w + 40, height: capH}, g);
+    const div = el(XHTML, 'div', {class: 'caption'}, fo);
+    el(XHTML, 'b', {}, div).textContent = node.label + (node.unverified ? ' ?' : '');
+    const sub = captionSub(item);
+    if (sub) el(XHTML, 'span', {}, div).textContent = sub;
+    if (container) {
+      const badge = el(SVG, 'g', {class: 'open-badge'}, g);
+      el(SVG, 'rect', {x: x + w - 52, y: y - 2, width: 56, height: 22, rx: 11}, badge);
+      el(SVG, 'text', {x: x + w - 24, y: y + 13}, badge).textContent = 'open ›';
+    }
+    if (div.scrollHeight > capH + 1 || div.scrollWidth > w + 41) problems.push(`caption of ${item.id} does not fit`);
+  }
+
+  function drawTextBox(g, item, container, problems) {
+    const node = item.node;
+    const [x, y, w, h] = item.box;
+    if (container) el(SVG, 'rect', {x: x + 5, y: y + 5, width: w, height: h, rx: 7, class: 'stack'}, g);
+    el(SVG, 'rect', {x, y, width: w, height: h, rx: 7, class: 'frame'}, g);
+    const fo = el(SVG, 'foreignObject', {x, y, width: w, height: h}, g);
+    const div = el(XHTML, 'div', {class: 'box-text'}, fo);
+    el(XHTML, 'b', {}, div).textContent = node.label + (node.unverified ? ' ?' : '');
+    if (item.ghost) {
+      const text = ghostText(item);
+      if (text) el(XHTML, 'span', {}, div).textContent = text;
+    } else if (node.detail) {
+      el(XHTML, 'span', {}, div).textContent = node.detail;
+    }
+    if (container) el(XHTML, 'em', {class: 'open'}, div).textContent = 'open ›';
+    if (div.scrollHeight > h + 1 || div.scrollWidth > w + 1) problems.push(`text of ${item.id} does not fit`);
   }
 
   function drawLegend(svg, visibleEdges, problems) {

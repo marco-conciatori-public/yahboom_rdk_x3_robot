@@ -58,12 +58,20 @@ until you open that child. State is in the URL hash (`#view=rdk_side&off=power,u
 
 The JSON in `<script id="wiring">`:
 
+- `canvas`: `[width, height]` of every view's drawing (1440 x 810: the page is made for a big screen, and under
+  900 px of width it only says so).
 - `layers`: `{id, label, color}`, the kinds of wiring, each switched on and off by a button.
-- `nodes`: `{id, parent, label, box: [x, y, w, h], detail, info, kind, title, outside, page, question, unverified}`.
-  `box` is in the parent's view (960 x 540, title above y 44, legend below y 506). `detail` shows in the box,
-  `info` only in the side panel. `kind`: `board` (thick border), `battery` (yellow), `external` (blue), default
-  device. A node with children also takes `title` (its view's heading) and `outside`: `{node id: box}` for every
-  outside box its view needs (a missing one is stacked on the right and reported). `page`: `[file, link text]`.
+- `nodes`: `{id, parent, label, box: [x, y, w, h], image, sub, detail, info, kind, title, outside, backdrop,
+  pointer, page, question, unverified}`. `box` is in the parent's view (canvas units, title above y 44, legend
+  below 30 units from the bottom). With `image` the node is that picture with its `label` (and `sub`, one more
+  line) as a caption 22 units high (38 with `sub`, or as an outside box) at the bottom of `box`: give `box` the
+  picture's proportions plus the caption, and lines attach to the picture. Without `image` it is a text box,
+  `detail` inside; `detail` and `info` always show in the side panel. `kind`: `board` (thick border), `battery` (yellow), `external` (blue), default
+  device, `port` (a small label on a backdrop, see below). A node with children also takes `title` (its view's heading) and `outside`: `{node id: box}` for every
+  outside box its view needs (a missing one is stacked on the right and reported), and can take `backdrop`:
+  `{src, box}`, a picture drawn behind its view (a board), its parts being `port` boxes whose `pointer: [x, y]`
+  draws a line with a dot to their place on the picture, like the interface pages of the manuals.
+  `page`: `[file, link text]`.
 - `links`: `{from, to, layer, label, info, unverified, question, route, labelAt, pins, constants, ports}`, always
   between leaf nodes. `route: {view: [[x, y], ...]}` bends the line in that view, written from the `from` side;
   `labelAt: {view: [x, y]}` moves its label. Lines between the same two boxes are drawn side by side, and
@@ -77,6 +85,13 @@ links against `global_constants.py` (`constants` + `pins`, the label must show t
 `ports` against `robot_link.endpoints`. `render_slides.py` renders every view (`?render&view=<id>`) to
 `rendered/robot_wiring_<view>.png` and reports text that does not fit, boxes that overlap or leave the drawing,
 and labels that cover a box or another label.
+
+Pictures (`images/wiring/`): the PNGs are cut out of the Yahboom manuals (robot kit: packing list, wiring
+pages, cover; arm kit: packing list, Jetson wiring page), their numbered markers and pointer lines painted out;
+the SVGs are drawn by Claude in the same simple style for the parts the manuals do not show (ReSpeaker, Coral,
+speaker, MOSFET module, LED strip, touch screen, 3S battery, router, Quest, phone, PC). `button_2_pin.png` and
+`led_3_pin.png` are the pictures of `images/` with a transparent background. The cut-out script is not kept:
+crop a new part from the manual page and make its white background transparent.
 
 ## Used by the website
 
