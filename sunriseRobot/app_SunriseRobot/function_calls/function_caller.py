@@ -24,6 +24,7 @@ class FunctionCaller:
         method = getattr(self.available_functions, function_name, None)
         if method is None:
             warnings.warn(f'Method "{function_name}" not found in available functions.')
+            return
         if self.verbose >= 2:
             print(f'Calling method: {method.__name__}')
         if 'next_mode' in method.__name__:

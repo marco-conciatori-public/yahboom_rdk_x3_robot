@@ -167,6 +167,18 @@ def test_voice_command_without_the_arm():
     assert False, 'ValueError expected'
 
 
+def test_an_unknown_command_is_only_warned_about():
+    import warnings
+    from function_calls.function_caller import FunctionCaller
+    arm, clock = make_arm()
+    caller = FunctionCaller(robot_head=arm.robot_head, robot_body=None, arm=arm)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        caller.call_function(function_name='no_such_command', kwargs=None)
+    assert any('no_such_command' in str(warning.message) for warning in caught)
+    assert arm.robot_body.take() == []
+
+
 if __name__ == '__main__':
     for _name, _test in sorted(globals().items()):
         if _name.startswith('test_'):
