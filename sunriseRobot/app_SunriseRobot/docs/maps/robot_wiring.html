@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Robot wiring</title>
+  <link rel="stylesheet" href="maps.css">
+  <link rel="stylesheet" href="wiring.css">
+</head>
+<body>
+<main id="wiring-app"></main>
+<!--
+  The diagram's data; wiring.js draws it. Format in README.md ("Wiring diagram").
+  Facts read from the boards on 2026-12-09 (lsusb, /dev/serial/by-id, i2cdetect -r, ip addr) and from the code.
+  tests/test_wiring_diagram.py checks it against global_constants.py (GPIO pins) and robot_link (TCP ports).
+-->
+<script type="application/json" id="wiring">
+{
+  "title": "Robot wiring",
+  "intro": "How the parts of the robot are connected. Click a box marked \"open\" to go inside it, a box or a line for its details; the buttons switch kinds of wiring on and off.",
+  "pages": [
+    ["ps2_controller_map.html", "PS2 controller"],
+    ["vr_controller_map.html", "VR controllers"],
+    ["robot_buttons_map.html", "Robot buttons"],
+    ["gpio_pin_connections.html", "GPIO wiring"],
+    ["robot_wiring.html", "Robot wiring"]
+  ],
+  "layers": [
+    {"id": "power", "label": "Power", "color": "#e03131"},
+    {"id": "drive", "label": "Motors and servos", "color": "#e8590c"},
+    {"id": "usb", "label": "USB", "color": "#1971c2"},
+    {"id": "i2c", "label": "I2C", "color": "#2f9e44"},
+    {"id": "gpio", "label": "GPIO", "color": "#9c36b5"},
+    {"id": "video", "label": "Camera and display", "color": "#0c8599"},
+    {"id": "audio", "label": "Audio", "color": "#d6336c"},
+    {"id": "network", "label": "Network and radio", "color": "#495057"}
+  ],
+  "nodes": [
+    {"id": "robot", "label": "Robot", "title": "The robot and what it talks to",
+     "info": "Two computers, each with its own battery: the RDK X3 in the base (wheels, arm, vision, microphone and speakers) and the Jetson Nano (voice reasoning, arm camera, touch panel). They talk over an Ethernet cable; both are also on the home Wi-Fi."},
+
+    {"id": "rdk_side", "parent": "robot", "label": "RDK X3 side", "box": [290, 80, 300, 130],
+     "detail": "The base: wheels, arm, lidar, main camera, microphones and speakers, buttons, OLED. Own 2S battery.",
+     "title": "RDK X3 side (the base)",
+     "outside": {"ps2": [230, 466, 160, 34], "jetson_side": [745, 210, 190, 40], "router": [745, 280, 190, 40]}},
+    {"id": "jetson_side", "parent": "robot", "label": "Jetson side", "box": [290, 330, 300, 120],
+     "detail": "Voice reasoning (Gemini), arm camera, touch panel. Own 3S battery.",
+     "title": "Jetson side",
+     "outside": {"rdk_side": [30, 236, 160, 40], "router": [30, 320, 160, 40]}},
+    {"id": "ps2", "parent": "robot", "label": "PS2 controller", "kind": "external", "box": [40, 119, 170, 52],
+     "detail": "wireless, 2.4 GHz"},
+    {"id": "quest", "parent": "robot", "label": "Meta Quest 3", "kind": "external", "box": [700, 90, 220, 52],
+     "detail": "VR app: controls, camera, audio"},
+    {"id": "router", "parent": "robot", "label": "Home Wi-Fi router", "kind": "external", "box": [700, 230, 220, 52],
+     "detail": "network 192.168.1.x"},
+    {"id": "phone", "parent": "robot", "label": "Phone", "kind": "external", "box": [640, 380, 140, 52],
+     "detail": "mobile app"},
+    {"id": "pc", "parent": "robot", "label": "PC", "kind": "external", "box": [800, 380, 140, 52],
+     "detail": "SSH, VNC, development"},
+
+    {"id": "battery_2s", "parent": "rdk_side", "label": "2S battery", "kind": "battery", "box": [20, 58, 140, 64],
+     "detail": "7.4 V LiPo; the motor board reads its voltage"},
+    {"id": "rosmaster", "parent": "rdk_side", "label": "Motor driver board", "kind": "board", "box": [230, 50, 240, 82],
+     "detail": "Yahboom Rosmaster: motors, encoders, servo bus, IMU, buzzer",
+     "info": "RobotBody (robot_body.py) talks to it over its USB serial port: motors, encoders, IMU, arm servos, beeps."},
+    {"id": "motors", "parent": "rdk_side", "label": "4 wheel motors", "box": [560, 46, 165, 48],
+     "detail": "mecanum, with encoders"},
+    {"id": "arm", "parent": "rdk_side", "label": "Arm: 6 servos", "box": [560, 102, 165, 48],
+     "detail": "serial bus servos",
+     "info": "Servo 5 turns the gripper (270 degrees), servo 6 opens and closes it. The arm camera rides on the arm but is wired to the Jetson."},
+    {"id": "lidar", "parent": "rdk_side", "label": "Lidar MS200", "box": [20, 180, 150, 52],
+     "detail": "USB serial, /dev/ttyACM0"},
+    {"id": "coral", "parent": "rdk_side", "label": "Coral USB stick", "box": [20, 252, 150, 52],
+     "detail": "Edge TPU, YOLO11 models",
+     "info": "Google Coral USB Accelerator."},
+    {"id": "via_hub", "parent": "rdk_side", "label": "USB 3 hub", "box": [250, 196, 150, 76],
+     "detail": "VIA VL817, 4 ports",
+     "question": "Is the VIA USB 3 hub a separate hub (with its own power?) or part of the RDK X3 board? lsusb cannot tell."},
+    {"id": "rdk_board", "parent": "rdk_side", "label": "RDK X3 board", "kind": "board", "box": [470, 200, 190, 100],
+     "detail": "Sunrise X3 SoC with BPU; runs the main app", "title": "RDK X3 board: its connectors",
+     "outside": {"rosmaster": [450, 52, 150, 40], "via_hub": [20, 160, 150, 44], "ps2rx": [20, 220, 150, 44],
+                 "respeaker": [20, 280, 150, 44], "camera": [450, 452, 150, 40], "router": [640, 52, 150, 40],
+                 "header_acc": [810, 330, 140, 70], "jetson_side": [640, 452, 150, 40]}},
+    {"id": "header_acc", "parent": "rdk_side", "label": "Header accessories", "box": [770, 46, 165, 120],
+     "detail": "On the 40-pin header: OLED and fan/lights board, 2 buttons, LED, headlight",
+     "title": "On the RDK X3 40-pin header",
+     "outside": {"rdk_board": [20, 200, 160, 110], "rosmaster": [680, 330, 250, 44]},
+     "page": ["gpio_pin_connections.html", "Pin-by-pin drawing: GPIO wiring page"]},
+    {"id": "camera", "parent": "rdk_side", "label": "Main camera", "box": [20, 400, 150, 52],
+     "detail": "MIPI CSI; YOLO vision"},
+    {"id": "ps2rx", "parent": "rdk_side", "label": "PS2 receiver", "box": [230, 400, 160, 52],
+     "detail": "USB dongle (DragonRise)"},
+    {"id": "respeaker", "parent": "rdk_side", "label": "ReSpeaker mic array", "box": [470, 390, 190, 56],
+     "detail": "4 mics + speaker output, USB audio"},
+    {"id": "speakers", "parent": "rdk_side", "label": "Speakers", "box": [720, 392, 200, 52],
+     "detail": "plugged into the ReSpeaker",
+     "question": "How are the speakers powered (USB, their own battery)?"},
+
+    {"id": "rdk_soc", "parent": "rdk_board", "label": "Sunrise X3 SoC", "kind": "board", "box": [450, 215, 150, 130],
+     "detail": "4 Cortex-A53 cores + BPU (the vision models run here)"},
+    {"id": "rdk_power", "parent": "rdk_board", "label": "Power input", "box": [450, 125, 150, 48],
+     "detail": "USB-C, 5 V"},
+    {"id": "rdk_usb", "parent": "rdk_board", "label": "USB ports", "box": [250, 150, 150, 180],
+     "detail": "USB-A ports. lsusb: a Terminus FE1.1s USB 2 hub, plus the VIA hub's USB 3 half on the USB 3 bus"},
+    {"id": "rdk_header", "parent": "rdk_board", "label": "40-pin header", "box": [810, 180, 140, 96],
+     "detail": "I2C bus 0 on pins 3, 5; GPIO; power pins",
+     "page": ["gpio_pin_connections.html", "Pin-by-pin drawing: GPIO wiring page"]},
+    {"id": "rdk_csi", "parent": "rdk_board", "label": "MIPI CSI connector", "box": [450, 380, 150, 44],
+     "detail": "camera ribbon"},
+    {"id": "rdk_eth", "parent": "rdk_board", "label": "Ethernet", "box": [640, 380, 150, 44],
+     "detail": "eth0 192.168.10.11"},
+    {"id": "rdk_wifi", "parent": "rdk_board", "label": "Wi-Fi", "box": [640, 125, 150, 76],
+     "detail": "wlan0 192.168.1.10, or its own hotspot (blue button)"},
+
+    {"id": "oled_board", "parent": "header_acc", "label": "OLED screen and its board", "box": [330, 60, 240, 64],
+     "detail": "128x32 SSD1306 at I2C 0x3c; 6 wires to the board under the screen"},
+    {"id": "fan_lights", "parent": "header_acc", "label": "Fan and internal RGB lights", "box": [680, 60, 250, 64],
+     "detail": "controller at I2C 0x0d, bus 0 (fan.py, light.py)"},
+    {"id": "button_blue", "parent": "header_acc", "label": "Blue button (2-pin)", "box": [330, 164, 240, 52],
+     "detail": "short: Wi-Fi/hotspot; long: ROS2 for VR"},
+    {"id": "button_red", "parent": "header_acc", "label": "Red button (2-pin)", "box": [330, 240, 240, 52],
+     "detail": "short: next mode; long: desktop and VNC"},
+    {"id": "led3", "parent": "header_acc", "label": "3-leg LED", "box": [330, 316, 240, 52],
+     "detail": "status: green, orange, red"},
+    {"id": "mosfet", "parent": "header_acc", "label": "MOSFET trigger module", "box": [330, 420, 240, 52],
+     "detail": "switches the headlight on and off"},
+    {"id": "headlight", "parent": "header_acc", "label": "Headlight (COB LED strip)", "box": [680, 420, 250, 52],
+     "detail": "5 V; lights the scene for the camera"},
+
+    {"id": "battery_3s", "parent": "jetson_side", "label": "3S battery", "kind": "battery", "box": [30, 58, 170, 64],
+     "detail": "11.1 V LiPo, 5200 mAh; charge not measured yet",
+     "info": "The Jetson cannot read this battery; an INA219 in series with it is planned (voice repo docs/TODO.txt)."},
+    {"id": "jetson_exp", "parent": "jetson_side", "label": "Expansion board", "kind": "board", "box": [270, 50, 230, 72],
+     "detail": "power regulator; I2C 0x15: RGB LED, buzzer",
+     "info": "hardware_interaction.py in the voice repo: RGB LED (voice status), buzzer, servo outputs (unused)."},
+    {"id": "jetson_board", "parent": "jetson_side", "label": "Jetson Nano", "kind": "board", "box": [270, 200, 230, 110],
+     "detail": "Developer kit; runs voice, reasoning and the panel", "title": "Jetson Nano: its connectors",
+     "outside": {"jetson_exp": [30, 110, 180, 48], "arm_cam": [760, 180, 170, 44], "touch": [760, 290, 170, 56],
+                 "router": [30, 336, 180, 44], "rdk_side": [30, 422, 180, 44]}},
+    {"id": "arm_cam", "parent": "jetson_side", "label": "Arm camera", "box": [650, 140, 190, 52],
+     "detail": "USB, 16 MP, /dev/video0"},
+    {"id": "touch", "parent": "jetson_side", "label": "Touch screen", "box": [650, 250, 190, 64],
+     "detail": "the touch panel: HDMI picture, USB touch"},
+
+    {"id": "jet_power", "parent": "jetson_board", "label": "Power input", "box": [270, 60, 180, 52],
+     "detail": "5 V from the expansion board"},
+    {"id": "jet_header", "parent": "jetson_board", "label": "40-pin header", "box": [270, 180, 180, 70],
+     "detail": "I2C bus 1 on pins 3 (SDA), 5 (SCL)"},
+    {"id": "jet_usb", "parent": "jetson_board", "label": "USB ports", "box": [520, 180, 180, 90],
+     "detail": "4 USB 3 ports on the board's VIA VL817 hub; plug devices in before switching on"},
+    {"id": "jet_hdmi", "parent": "jetson_board", "label": "HDMI", "box": [520, 310, 180, 44],
+     "detail": "to the touch screen"},
+    {"id": "jet_wifi", "parent": "jetson_board", "label": "Wi-Fi + Bluetooth card", "box": [270, 330, 180, 56],
+     "detail": "Realtek, M.2; wlan0 192.168.1.6"},
+    {"id": "jet_eth", "parent": "jetson_board", "label": "Ethernet", "box": [270, 420, 180, 48],
+     "detail": "eth0 192.168.10.10"}
+  ],
+  "links": [
+    {"from": "battery_2s", "to": "rosmaster", "layer": "power", "label": "7.4 V"},
+    {"from": "rosmaster", "to": "rdk_power", "layer": "power", "label": "5 V",
+     "unverified": "Is the RDK X3 powered by the motor board (its 5 V output into the USB-C), or by a separate supply?"},
+    {"from": "rosmaster", "to": "headlight", "layer": "power", "label": "5 V",
+     "unverified": "The headlight takes 5 V from \"the expansion board\": is that the motor board, the RDK X3 header (pins 2, 4), or another board?",
+     "route": {"rdk_side": [[440, 174], [750, 174]]}},
+    {"from": "mosfet", "to": "headlight", "layer": "power", "label": "switched"},
+    {"from": "battery_3s", "to": "jetson_exp", "layer": "power", "label": "11.1 V",
+     "info": "The expansion kit is the only load on this battery."},
+    {"from": "jetson_exp", "to": "jet_power", "layer": "power", "label": "5 V",
+     "question": "Which Jetson connector does the 5 V use: the barrel jack, micro-USB, or the header's 5 V pins?"},
+    {"from": "jetson_exp", "to": "touch", "layer": "power", "label": "power",
+     "unverified": "How is the touch screen powered: from the expansion board, or through a Jetson USB port?",
+     "route": {"jetson_side": [[575, 86], [575, 300]]}, "labelAt": {"jetson_side": [575, 116]}},
+
+    {"from": "rosmaster", "to": "motors", "layer": "drive", "label": "motors"},
+    {"from": "rosmaster", "to": "arm", "layer": "drive", "label": "servo bus",
+     "info": "The app sends the arm commands to the motor board over its serial port; the servos report their angles back."},
+
+    {"from": "rosmaster", "to": "via_hub", "layer": "usb", "label": "USB serial",
+     "info": "CH340 USB-serial (1a86:7523), /dev/ttyUSB0, 115200 baud: RobotBody's link to the board."},
+    {"from": "lidar", "to": "via_hub", "layer": "usb", "label": "USB serial",
+     "info": "CH9102 USB-serial (1a86:55d4), /dev/ttyACM0; ROS2 package lidar_pub (MS200)."},
+    {"from": "coral", "to": "via_hub", "layer": "usb", "label": "USB 3", "info": "5 Gb/s (1a6e:089a until a model is loaded)."},
+    {"from": "via_hub", "to": "rdk_usb", "layer": "usb", "label": "USB 3 + 2",
+     "info": "lsusb -t: the hub's USB 3 half is on the RDK X3's USB 3 bus, its USB 2 half on port 3 of the Terminus hub."},
+    {"from": "ps2rx", "to": "rdk_usb", "layer": "usb", "label": "USB", "info": "HID game controller, 0079:181c."},
+    {"from": "respeaker", "to": "rdk_usb", "layer": "usb", "label": "USB",
+     "info": "USB audio, 2886:0018 (ReSpeaker Mic Array v2.0): microphones, speaker output and its loopback for echo cancellation."},
+    {"from": "jet_usb", "to": "arm_cam", "layer": "usb", "label": "USB", "info": "UVC camera (364d:6200), /dev/video0."},
+    {"from": "jet_usb", "to": "touch", "layer": "usb", "label": "USB touch", "info": "HID touch controller (0712:000a)."},
+
+    {"from": "rdk_header", "to": "oled_board", "layer": "i2c", "label": "I2C bus 0",
+     "info": "6 wires: 3.3 V (1), SDA (3), SCL (5), pin 7, GND (9), pin 11. I2C bus 0 answers at 0x3c (OLED) and 0x0d (fan and lights).",
+     "pins": [1, 3, 5, 7, 9, 11]},
+    {"from": "oled_board", "to": "fan_lights", "layer": "i2c", "label": "I2C 0x0d",
+     "unverified": "The fan/lights controller answers at 0x0d on the same I2C bus (pins 3, 5): is it on the board under the OLED, or wired separately?"},
+    {"from": "jet_header", "to": "jetson_exp", "layer": "i2c", "label": "I2C bus 1", "info": "Pins 3 (SDA) and 5 (SCL); the board answers at 0x15."},
+
+    {"from": "rdk_header", "to": "button_blue", "layer": "gpio", "label": "pin 16 + GND 6",
+     "pins": [16, 6], "constants": ["BLUE_CABLE_01"]},
+    {"from": "rdk_header", "to": "button_red", "layer": "gpio", "label": "pin 18 + GND 20",
+     "pins": [18, 20], "constants": ["RED_CABLE_02"]},
+    {"from": "rdk_header", "to": "led3", "layer": "gpio", "label": "pins 13, 15 + GND 14",
+     "pins": [13, 15, 14], "constants": ["GREEN_CABLE_01", "RED_CABLE_01"]},
+    {"from": "rdk_header", "to": "mosfet", "layer": "gpio", "label": "pin 33 + GND",
+     "info": "Steady 3.3 V on the trigger (pwm_mode onoff in configs/headlight.yaml).",
+     "pins": [33], "constants": ["HEADLIGHT_PIN"]},
+
+    {"from": "camera", "to": "rdk_csi", "layer": "video", "label": "CSI ribbon"},
+    {"from": "jet_hdmi", "to": "touch", "layer": "video", "label": "HDMI"},
+
+    {"from": "respeaker", "to": "speakers", "layer": "audio", "label": "3.5 mm"},
+
+    {"from": "rdk_eth", "to": "jet_eth", "layer": "network", "label": "Ethernet",
+     "info": "Plain TCP, not ROS2. RDK X3 is the server: commands 65432, arm camera 65433, microphone 65434, speech playback 65435, touch panel 65436, supervisor 65437.",
+     "ports": [65432, 65433, 65434, 65435, 65436, 65437]},
+    {"from": "rdk_wifi", "to": "router", "layer": "network", "label": "Wi-Fi"},
+    {"from": "jet_wifi", "to": "router", "layer": "network", "label": "Wi-Fi"},
+    {"from": "quest", "to": "router", "layer": "network", "label": "Wi-Fi",
+     "info": "The VR app reaches the RDK X3 through ROS-TCP-Endpoint (ROS2). With the RDK X3 hotspot on, it joins that network instead."},
+    {"from": "phone", "to": "router", "layer": "network", "label": "Wi-Fi"},
+    {"from": "pc", "to": "router", "layer": "network", "label": "Wi-Fi / LAN"},
+    {"from": "ps2", "to": "ps2rx", "layer": "network", "label": "2.4 GHz radio"}
+  ]
+}
+</script>
+<script src="wiring.js"></script>
+</body>
+</html>

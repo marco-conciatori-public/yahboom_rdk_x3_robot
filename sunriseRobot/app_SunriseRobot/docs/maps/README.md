@@ -9,6 +9,7 @@ the header (or `?lang=it`), print it for one slide per page.
 | `vr_controller_map.html` | Quest controllers -> PS2 inputs, and where they differ |
 | `robot_buttons_map.html` | The two buttons on the robot's body |
 | `gpio_pin_connections.html` | What is wired to the RDK X3 40-pin header |
+| `robot_wiring.html` | The whole robot's wiring, interactive and English only (see "Wiring diagram" below) |
 
 ## How a page is made
 
@@ -46,6 +47,36 @@ Colours by name: see `COLORS` in `maps.js` (or any CSS colour).
 with headless Chrome, and reports boxes whose text does not fit or that go past the slide edge (exit status 1).
 One slide alone in the browser: `page.html?slide=<id>`. The text uses the bundled font in `fonts/` (IBM Plex
 Sans, SIL OFL), so it wraps the same on every machine.
+
+## Wiring diagram
+
+`robot_wiring.html` is not slides: `wiring.js` (styles in `wiring.css`) draws one **view** per node that has parts
+inside. A view shows the node's children as boxes and every link between them; a link that leaves the view is
+drawn to a grey **outside** box, the node on the other side at the level where the two paths meet (inside the
+RDK X3 board, the Jetson's Ethernet shows as "Jetson side"). Links between parts of the same child are hidden
+until you open that child. State is in the URL hash (`#view=rdk_side&off=power,usb&sel=lidar`).
+
+The JSON in `<script id="wiring">`:
+
+- `layers`: `{id, label, color}`, the kinds of wiring, each switched on and off by a button.
+- `nodes`: `{id, parent, label, box: [x, y, w, h], detail, info, kind, title, outside, page, question, unverified}`.
+  `box` is in the parent's view (960 x 540, title above y 44, legend below y 506). `detail` shows in the box,
+  `info` only in the side panel. `kind`: `board` (thick border), `battery` (yellow), `external` (blue), default
+  device. A node with children also takes `title` (its view's heading) and `outside`: `{node id: box}` for every
+  outside box its view needs (a missing one is stacked on the right and reported). `page`: `[file, link text]`.
+- `links`: `{from, to, layer, label, info, unverified, question, route, labelAt, pins, constants, ports}`, always
+  between leaf nodes. `route: {view: [[x, y], ...]}` bends the line in that view, written from the `from` side;
+  `labelAt: {view: [x, y]}` moves its label. Lines between the same two boxes are drawn side by side, and
+  several links of one layer between them become one line ("GPIO ×4", the panel lists them).
+- `unverified` (node or link): a question; the box or line is dashed with "?". `question`: something to check,
+  not drawn differently. Both are listed under the diagram as "Not confirmed yet": when Marco answers one, write
+  the fact into `detail` / `info` and delete the question.
+
+`tests/test_wiring_diagram.py` checks the data (ids, parents, leaf-only links, layers, outside boxes), the GPIO
+links against `global_constants.py` (`constants` + `pins`, the label must show the pin) and the Ethernet link's
+`ports` against `robot_link.endpoints`. `render_slides.py` renders every view (`?render&view=<id>`) to
+`rendered/robot_wiring_<view>.png` and reports text that does not fit, boxes that overlap or leave the drawing,
+and labels that cover a box or another label.
 
 ## Used by the website
 

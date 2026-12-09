@@ -21,6 +21,7 @@
     ['vr_controller_map.html', {en: 'VR controllers', it: 'Controller VR'}],
     ['robot_buttons_map.html', {en: 'Robot buttons', it: 'Pulsanti del robot'}],
     ['gpio_pin_connections.html', {en: 'GPIO wiring', it: 'Collegamenti GPIO'}],
+    ['robot_wiring.html', {en: 'Robot wiring', it: 'Cablaggio del robot (EN)'}],
   ];
   const UI = {
     language: {en: 'Language', it: 'Lingua'},

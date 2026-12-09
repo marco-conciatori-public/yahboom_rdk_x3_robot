@@ -122,7 +122,8 @@ def load_map(file_name: str) -> dict:
 
 
 def map_files():
-    return sorted(path.name for path in MAPS_FOLDER.glob('*.html') if path.name != 'index.html')
+    # the map pages (slides); robot_wiring.html is another format, checked by test_wiring_diagram.py
+    return sorted(path.name for path in MAPS_FOLDER.glob('*.html') if 'id="map"' in path.read_text(encoding='utf-8'))
 
 
 def map_table(data: dict, controller: str, file_name: str):

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Renders every slide of the maps to PNG with headless Chrome, one file per slide and language, to look at
+Renders every slide of the maps to PNG with headless Chrome, one file per slide and language (and every view of
+the wiring diagram, English only), to look at
 them without a browser or to paste a slide somewhere else. Also reports text that does not fit its box, and
 then exits with status 1 (the website's build, which publishes these PNGs, stops there instead).
 
@@ -34,10 +35,28 @@ def find_chrome() -> str:
     raise FileNotFoundError('Chrome not found: add its path to CHROME_CANDIDATES')
 
 
-def slide_ids(page: Path) -> list:
-    html = page.read_text(encoding='utf-8')
-    data = json.loads(re.search(r'<script type="application/json" id="map">(.*?)</script>', html, re.DOTALL).group(1))
-    return [slide['id'] for slide in data['slides']]
+def page_data(page: Path, script_id: str):
+    """The JSON of <script id=script_id> in the page, or None when the page has none."""
+    found = re.search(rf'<script type="application/json" id="{script_id}">(.*?)</script>',
+                      page.read_text(encoding='utf-8'), re.DOTALL)
+    return json.loads(found.group(1)) if found else None
+
+
+def pictures(page: Path) -> list:
+    """(url query, output name) of every picture of a page: map slides in each language, wiring views in English."""
+    out = []
+    data = page_data(page, 'map')
+    if data:
+        for language in LANGUAGES:
+            for slide in data['slides']:
+                out.append((f'lang={language}&slide={quote(slide["id"])}', f'{page.stem}_{slide["id"]}_{language}.png'))
+    data = page_data(page, 'wiring')
+    if data:
+        views = sorted({node['parent'] for node in data['nodes'] if node.get('parent')},
+                       key=[node['id'] for node in data['nodes']].index)
+        for view in views:
+            out.append((f'render&view={quote(view)}', f'{page.stem}_{view}.png'))
+    return out
 
 
 def chrome(*arguments) -> str:
@@ -52,21 +71,20 @@ def main() -> int:
     OUTPUT_FOLDER.mkdir(exist_ok=True)
     failed = 0
     for page in sorted(MAPS_FOLDER.glob('*.html')):
-        for language in LANGUAGES:
-            for slide in slide_ids(page):
-                url = f'{page.as_uri()}?lang={language}&slide={quote(slide)}'
-                target = OUTPUT_FOLDER / f'{page.stem}_{slide}_{language}.png'
-                target.unlink(missing_ok=True)  # so a failed screenshot is not hidden by an old one
-                chrome(f'--force-device-scale-factor={SCALE}', '--window-size=960,540', f'--screenshot={target}', url)
-                problems = re.search(r'data-problems="([^"]*)"', chrome('--dump-dom', url))
-                note = ''
-                if problems and problems.group(1):
-                    note = f'  PROBLEMS: {problems.group(1)}'
-                    failed += 1
-                if not target.is_file():
-                    note += '  PROBLEMS: no image written'
-                    failed += 1
-                print(f'{target.name}{note}')
+        for query, name in pictures(page):
+            url = f'{page.as_uri()}?{query}'
+            target = OUTPUT_FOLDER / name
+            target.unlink(missing_ok=True)  # so a failed screenshot is not hidden by an old one
+            chrome(f'--force-device-scale-factor={SCALE}', '--window-size=960,540', f'--screenshot={target}', url)
+            problems = re.search(r'data-problems="([^"]*)"', chrome('--dump-dom', url))
+            note = ''
+            if problems and problems.group(1):
+                note = f'  PROBLEMS: {problems.group(1)}'
+                failed += 1
+            if not target.is_file():
+                note += '  PROBLEMS: no image written'
+                failed += 1
+            print(f'{target.name}{note}')
     print(f'{failed} slide(s) with problems' if failed else 'all slides fine')
     return 1 if failed else 0
 
