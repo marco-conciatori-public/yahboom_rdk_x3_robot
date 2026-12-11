@@ -5,7 +5,8 @@ The motor board works out only the yaw: its roll and pitch stay at exactly 0, so
 the accelerometer (gravity). These check the angles and their signs: roll > 0 the right side down, pitch > 0 the
 front up, as robot_link/panel.py documents and the panel's HUD draws them.
 
-Nothing robot-specific is needed: psutil, args and thread_health are stubs. Run it with
+Nothing robot-specific is needed: psutil, args and thread_health become stubs only where they cannot be
+imported (a stub in place of a real module would break the tests collected after this one). Run it with
     python -m pytest tests/test_panel_attitude.py
 or run this file directly (IDE Run button); it works from any working directory.
 """
@@ -13,13 +14,17 @@ or run this file directly (IDE Run button); it works from any working directory.
 import sys
 import math
 import types
+import importlib
 from pathlib import Path
 
 APP_FOLDER = Path(__file__).resolve().parents[1]
 if str(APP_FOLDER) not in sys.path:
     sys.path.insert(0, str(APP_FOLDER))
 for _name in ('psutil', 'args', 'thread_health'):
-    sys.modules.setdefault(_name, types.ModuleType(_name))
+    try:
+        importlib.import_module(_name)
+    except ImportError:
+        sys.modules[_name] = types.ModuleType(_name)
 
 from ethernet_connection import panel_server  # noqa: E402
 
