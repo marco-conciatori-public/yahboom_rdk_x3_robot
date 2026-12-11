@@ -28,9 +28,9 @@ G = 9.8
 
 def gravity(roll: float = 0.0, pitch: float = 0.0) -> tuple:
     """What this board's accelerometer reads at rest (level: (0, 0, -G)), for a robot tilted by roll (the right
-    side down) and pitch (the front up), degrees."""
+    side down) and pitch (the front up), degrees. Its x axis is across the robot, y along it (panel_server)."""
     roll, pitch = math.radians(roll), math.radians(pitch)
-    return -G * math.sin(pitch), -G * math.sin(roll) * math.cos(pitch), -G * math.cos(roll) * math.cos(pitch)
+    return -G * math.sin(roll) * math.cos(pitch), -G * math.sin(pitch), -G * math.cos(roll) * math.cos(pitch)
 
 
 def close(a, b, tolerance=0.01) -> bool:
@@ -48,9 +48,15 @@ def test_tilts_come_back_with_their_signs():
         assert close(measured[0], roll) and close(measured[1], pitch), (roll, pitch, measured)
 
 
-def test_the_signs_can_be_flipped_from_the_config():
-    roll, pitch = panel_server.tilt_from_gravity(gravity(10, 20), roll_sign=-1, pitch_sign=-1)
-    assert close(roll, -10) and close(pitch, -20)
+def test_the_lifts_measured_on_the_robot():
+    # 2026-12-11, the robot on its base: the front lifted ~14°, then the right side ~18° (the readings, rebuilt from
+    # the angles the old formula gave with the axes the other way round)
+    front_up = (0.0, -G * math.sin(math.radians(14)), -G * math.cos(math.radians(14)))
+    right_up = (G * math.sin(math.radians(18)), 0.0, -G * math.cos(math.radians(18)))
+    roll, pitch = panel_server.tilt_from_gravity(front_up)
+    assert close(roll, 0) and close(pitch, 14)
+    roll, pitch = panel_server.tilt_from_gravity(right_up)
+    assert close(roll, -18) and close(pitch, 0)
 
 
 def test_no_accelerometer_reports_give_nothing():
@@ -71,7 +77,6 @@ class FakeBody(object):
 def attitude_of(body) -> dict:
     server = panel_server.PanelServer.__new__(panel_server.PanelServer)  # no sockets, no config file
     server.robot_body = body
-    server.attitude_roll_sign = server.attitude_pitch_sign = 1
     return server._attitude()
 
 
