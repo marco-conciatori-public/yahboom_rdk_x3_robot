@@ -55,6 +55,9 @@ inside. A view shows the node's children as boxes and every link between them; a
 drawn to a grey **outside** box, the node on the other side at the level where the two paths meet (inside the
 RDK X3 board, the Jetson's Ethernet shows as "Jetson side"). Links between parts of the same child are hidden
 until you open that child. State is in the URL hash (`#view=rdk_side&off=power,usb&sel=lidar`).
+`?embed` is the page for an iframe (the website's setup page): no title, page links or intro, a transparent
+background, views changed without history steps, a part's `page` opened in a new tab, and its height posted to
+the parent as `{frameHeight}` whenever it changes, so the frame can fit it.
 
 The JSON in `<script id="wiring">`:
 
@@ -99,3 +102,5 @@ The showcase site (`marco-conciatori-public.github.io`) runs `render_slides.py` 
 at every build and shows the PNGs (`rendered/<page>_<slide id>_en.png`), linking to the HTML pages. So:
 **renaming a page or a slide id breaks the site's images**: change its `controls.html` / `setup.html` too.
 A slide with problems fails the site's build (the old site stays online).
+Its setup page also shows `robot_wiring.html?embed` in an iframe (on big screens; the PNGs of `rdk_side` and
+`jetson_side` on small ones), sized by the `{frameHeight}` messages: keep `?embed` working.

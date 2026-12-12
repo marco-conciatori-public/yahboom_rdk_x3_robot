@@ -14,6 +14,20 @@ body:not(.render) .figure svg {
   max-height: calc(100vh - 40px);
 }
 
+/* ?embed (in the website's iframe): the site's own background, little padding, and the drawing at its full width
+   (the frame is as tall as the page, so a cap on 100vh would only shrink it) */
+body.wiring.embed {
+  background: transparent;
+}
+
+body.wiring.embed main {
+  padding: 4px 4px 6px;
+}
+
+body.wiring.embed .figure svg {
+  max-height: none;
+}
+
 .small-screen {
   display: none;
   grid-column: 1 / -1;

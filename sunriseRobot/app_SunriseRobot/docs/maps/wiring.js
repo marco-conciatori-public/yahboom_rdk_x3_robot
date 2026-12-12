@@ -7,6 +7,9 @@
  * (a board) with its parts as small labels pointing at its connectors (`pointer`).
  * ?render (used by render_slides.py) draws only the picture (data.canvas, e.g. 1440 x 810) and reports layout
  * problems in body[data-problems].
+ * ?embed (the website's setup page, in an iframe) leaves out the title, the links to the other pages and the intro,
+ * opens a part's page in a new tab, changes views without history steps (so the site's Back button still leaves the
+ * site's page), and posts its height to the parent ({frameHeight}) so the frame can fit it without a scroll bar.
  */
 (() => {
   'use strict';
@@ -24,6 +27,7 @@
   const root = data.nodes.find((node) => !node.parent);
   const params = new URLSearchParams(location.search);
   const renderMode = params.has('render');
+  const embedMode = !renderMode && params.has('embed');
 
   // ---------- tree helpers ----------
   const childrenOf = (id) => data.nodes.filter((node) => node.parent === id);
@@ -70,7 +74,12 @@
 
   function writeState(next) {
     const text = hashOf(next);
-    if (text !== location.hash.slice(1)) location.hash = text;
+    if (embedMode) {
+      // in a frame, a hash step would also be a step of the site's history
+      state = next;
+      history.replaceState(null, '', `#${text}`);
+      draw();
+    } else if (text !== location.hash.slice(1)) location.hash = text;
     else draw();
   }
 
@@ -234,14 +243,18 @@
       return;
     }
     header = el(XHTML, 'header', {}, main);
-    el(XHTML, 'h1', {}, header).textContent = data.title;
-    const pages = el(XHTML, 'nav', {class: 'pages'}, header);
-    for (const [file, name] of data.pages || []) {
-      const link = el(XHTML, 'a', {href: file}, pages);
-      link.textContent = name;
-      if (location.pathname.endsWith(file)) link.classList.add('current');
+    if (embedMode) {
+      document.body.classList.add('embed');
+    } else {
+      el(XHTML, 'h1', {}, header).textContent = data.title;
+      const pages = el(XHTML, 'nav', {class: 'pages'}, header);
+      for (const [file, name] of data.pages || []) {
+        const link = el(XHTML, 'a', {href: file}, pages);
+        link.textContent = name;
+        if (location.pathname.endsWith(file)) link.classList.add('current');
+      }
+      el(XHTML, 'p', {class: 'intro'}, header).textContent = data.intro;
     }
-    el(XHTML, 'p', {class: 'intro'}, header).textContent = data.intro;
     el(XHTML, 'p', {class: 'small-screen'}, header).textContent = 'This diagram needs a big screen: open it on a computer, '
       + 'or widen the window.';
     crumbs = el(XHTML, 'nav', {class: 'crumbs', 'aria-label': 'Where you are'}, header);
@@ -609,7 +622,7 @@
     if (node.question) el(XHTML, 'p', {class: 'question'}, panel).textContent = 'To check: ' + node.question;
     if (node.page) {
       const p = el(XHTML, 'p', {}, panel);
-      const a = el(XHTML, 'a', {href: node.page[0]}, p);
+      const a = el(XHTML, 'a', embedMode ? {href: node.page[0], target: '_blank', rel: 'noopener'} : {href: node.page[0]}, p);
       a.textContent = node.page[1];
     }
   }
@@ -685,6 +698,12 @@
   }
 
   buildPage();
+  if (embedMode && window.parent !== window && 'ResizeObserver' in window) {
+    // only a height goes out, so any parent may read it
+    new ResizeObserver(() => {
+      window.parent.postMessage({frameHeight: Math.ceil(main.getBoundingClientRect().height)}, '*');
+    }).observe(main);
+  }
   const fontsLoaded = document.fonts
     ? Promise.all(['400 16px "Maps Sans"', '700 16px "Maps Sans"'].map((font) => document.fonts.load(font)))
     : Promise.resolve();
