@@ -1,3 +1,4 @@
+import functools
 import time
 import warnings
 import numpy as np
@@ -53,7 +54,7 @@ class Arm:
         self.run_time = self.arm_automated_speed[0]
         # see send_desired_angles() and resend_command()
         self.command_resend_delays = sorted(parameters['command_resend_delays'])
-        self._last_command = None  # (angle list, run time) of the last command sent by send_desired_angles
+        self._last_command = None  # the last command to send again: the angles, or the torque-off that unlocks the arm
         self._resend_times = ()
 
         # set the arm to rigid state and perform all necessary operations
@@ -121,17 +122,28 @@ class Arm:
 
     def toggle_rigid(self, rigid: bool = None, current_angles: list = None) -> None:
         # current_angles: the arm's angles, if the caller has just read them (saves reading them again)
-        if rigid is not None:
-            if self.is_rigid == rigid:
-                return
+        # Under the lock of the mode changes, which the control loop holds while it checks is_rigid and sends the
+        # angles: a toggle between the two let the angles follow the torque-off, and an angle command turns the
+        # servos' torque back on (the Start button then took several presses to unlock the arm).
+        with self.robot_head.state_lock:
+            if rigid is not None:
+                if self.is_rigid == rigid:
+                    return
 
-        self.is_rigid = not self.is_rigid
-        # block arm at its current position
-        if self.is_rigid:
-            if current_angles is None:
-                current_angles = self.get_safe_arm_angle_list(clamped=True, fallback=self.desired_angle_list)
-            self.set_desired_angles(angle_list=current_angles)
-        self.robot_body.set_arm_torque(enable=self.is_rigid)
+            self.is_rigid = not self.is_rigid
+            # block arm at its current position
+            if self.is_rigid:
+                if current_angles is None:
+                    current_angles = self.get_safe_arm_angle_list(clamped=True, fallback=self.desired_angle_list)
+                self.set_desired_angles(angle_list=current_angles)
+                # a torque-off still waiting to be sent again would unlock it
+                self._resend_times = ()
+            self.robot_body.set_arm_torque(enable=self.is_rigid)
+            if not self.is_rigid:
+                # sent again later like the angles (no acknowledgement on the serial link): it may be lost, or an
+                # angle command already on its way may arrive after it. This also drops the angles waiting to be sent
+                # again, which would lock the arm.
+                self._schedule_resend(command=functools.partial(self.robot_body.set_arm_torque, enable=False))
         # beep to signal the change in arm state
         self.robot_body.set_beep(gc.SHORT_BEEP)
         if self.verbose >= 2:
@@ -394,7 +406,12 @@ class Arm:
         # Outside the arm sub modes the control loop does not keep sending the arm angles, so if this command is lost
         # (the serial link has no acknowledgement) the arm stays where it is. Send it again a little later.
         self.robot_body.set_arm_angle_list(angle_s=self.desired_angle_list, run_time=self.run_time)
-        self._last_command = (list(self.desired_angle_list), self.run_time)
+        self._schedule_resend(command=functools.partial(
+            self.robot_body.set_arm_angle_list, angle_s=list(self.desired_angle_list), run_time=self.run_time))
+
+    def _schedule_resend(self, command) -> None:
+        # command, just sent, is sent again after each of command_resend_delays; it replaces any earlier one
+        self._last_command = command
         now = time.time()
         self._resend_times = tuple(now + delay for delay in self.command_resend_delays)
 
@@ -409,9 +426,8 @@ class Arm:
             return
         try:
             if self._resend_times != resend_times:
-                return  # an arm sub mode has started, or there is a newer command
+                return  # an arm sub mode has started, the arm was locked, or there is a newer command
             self._resend_times = resend_times[1:]
-            angle_list, run_time = self._last_command
-            self.robot_body.set_arm_angle_list(angle_s=angle_list, run_time=run_time)
+            self._last_command()
         finally:
             self.robot_head.state_lock.release()

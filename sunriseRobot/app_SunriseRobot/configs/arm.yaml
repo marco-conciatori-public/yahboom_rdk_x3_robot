@@ -37,5 +37,5 @@ arm_automated_speed: [600, 2000]
 
 # Outside the arm sub modes the arm only moves to fold (when leaving them) and for voice commands. These commands are
 # sent again after these delays (seconds), in case the first one was lost: one right away, one when the slowest movement
-# (2000 ms) is surely over.
+# (2000 ms) is surely over. The torque-off that unlocks the arm (Start) is sent again after the same delays.
 command_resend_delays: [0.1, 2.5]

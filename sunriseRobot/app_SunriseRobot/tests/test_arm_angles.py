@@ -10,6 +10,7 @@ angles were then sent. Nothing robot-specific is needed: pyserial, args, utils a
 pytest, or run this file directly (IDE Run button); it works from any working directory.
 """
 import sys
+import threading
 import types
 import warnings
 from pathlib import Path
@@ -90,6 +91,7 @@ class FakeBody(object):
 def fake_head():
     return types.SimpleNamespace(
         speed_coefficient=0.5,
+        state_lock=threading.RLock(),
         robot_sub_mode_dict={gc.MODE_USER_CONTROLLED: [gc.SUB_MODE_WHEELS]},
         add_sub_mode_callback=lambda sub_mode, callback, start: None,
     )

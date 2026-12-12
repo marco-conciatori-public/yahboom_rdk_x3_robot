@@ -2,7 +2,8 @@
 # coding=utf-8
 """
 The arm commands sent outside the arm sub modes (the fold when leaving them, and the voice commands): they are repeated
-in case they were lost, and the voice commands are refused outside the user controlled mode.
+in case they were lost, and the voice commands are refused outside the user controlled mode. Also the torque-off that
+unlocks the arm (Start), repeated the same way, and kept from being followed by the control loop's angles.
 
 The Arm is built without its constructor, which needs the serial port and the URDF. Run with pytest, or directly.
 """
@@ -48,6 +49,12 @@ class FakeBody(object):
     def set_arm_angle_list(self, angle_s, run_time):
         self.sent.append((list(angle_s), run_time))
 
+    def set_arm_torque(self, enable):
+        self.sent.append(('torque', enable))
+
+    def set_beep(self, duration):
+        pass
+
     def take(self):
         sent, self.sent = self.sent, []
         return sent
@@ -62,6 +69,7 @@ def make_arm():
         robot_sub_mode=gc.SUB_MODE_WHEELS,
     )
     arm.robot_body = FakeBody()
+    arm.verbose = 0
     arm.FOLDED_POSITION = [90, 180, 0, 0, 90]
     arm.FORWARD_POSITION = [90, 45, 35, 35, 90, 90]
     arm.arm_automated_speed = [600, 2000]
@@ -113,6 +121,61 @@ def test_arm_sub_mode_cancels_the_resend():
         clock.now += 10
         arm.resend_command()
         assert arm.robot_body.take() == [], start
+
+
+def test_unlock_sends_the_torque_off_again():
+    # Start in an arm sub mode: the torque-off may be lost, or an angle command already on its way may follow it
+    arm, clock = make_arm()
+    arm.robot_head.robot_sub_mode = gc.SUB_MODE_ARM_FK
+    arm.toggle_rigid()
+    assert not arm.is_rigid
+    assert arm.robot_body.take() == [('torque', False)]
+    for seconds in (0.5, 2.0):
+        clock.now += seconds
+        arm.resend_command()
+        arm.resend_command()
+        assert arm.robot_body.take() == [('torque', False)]
+    clock.now += 100
+    arm.resend_command()
+    assert arm.robot_body.take() == []
+
+
+def test_lock_cancels_the_torque_off_resend():
+    arm, clock = make_arm()
+    arm.toggle_rigid()
+    arm.toggle_rigid(current_angles=[1, 2, 3, 4, 5, 6])
+    assert arm.is_rigid
+    assert arm.robot_body.take() == [('torque', False), ('torque', True)]
+    for _ in range(3):
+        clock.now += 1
+        arm.resend_command()
+    assert arm.robot_body.take() == []
+
+
+def test_unlock_drops_the_angles_waiting_to_be_sent_again():
+    # sent again, they would lock the arm
+    arm, clock = make_arm()
+    arm.sub_mode_wheel_start_callback()
+    arm.toggle_rigid()
+    assert arm.robot_body.take() == [(FOLDED, 1000), ('torque', False)]
+    for seconds in (0.5, 2.0):
+        clock.now += seconds
+        arm.resend_command()
+        assert arm.robot_body.take() == [('torque', False)]
+
+
+def test_toggle_waits_for_the_control_loop():
+    # the loop checks is_rigid and sends the angles under the lock: a toggle between the two let the angles follow
+    # the torque-off, and lock the arm again
+    arm, clock = make_arm()
+    toggle = threading.Thread(target=arm.toggle_rigid)
+    with arm.robot_head.state_lock:
+        toggle.start()
+        toggle.join(timeout=0.2)
+        assert toggle.is_alive() and arm.is_rigid and arm.robot_body.take() == []
+    toggle.join(timeout=5)
+    assert not arm.is_rigid
+    assert arm.robot_body.take() == [('torque', False)]
 
 
 def voice(arm):
