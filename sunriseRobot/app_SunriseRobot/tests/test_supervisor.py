@@ -91,6 +91,27 @@ def test_shutdown_buttons_call_on_held():
     assert calls == ['held']
 
 
+def test_buttons_turned_off_start_no_gesture(monkeypatch):
+    # enabled: false in robot_buttons.yaml turns the gesture off too: one switch for both buttons
+    started = []
+
+    class FakeShutdownButtons:
+        def __init__(self, **kwargs):
+            started.append(kwargs['board_pins'])
+
+        def run(self):
+            pass
+
+    monkeypatch.setattr(supervisor, 'ShutdownButtons', FakeShutdownButtons)
+    sup = supervisor.Supervisor(verbose=0)
+    sup.buttons_enabled = False
+    sup.start_shutdown_buttons()
+    assert started == []
+    sup.buttons_enabled = True
+    sup.start_shutdown_buttons()
+    assert len(started) == 1
+
+
 # ----------------------------------------------------------------------------------------------------------
 # SysfsInputPins (against a fake /sys/class/gpio)
 # ----------------------------------------------------------------------------------------------------------

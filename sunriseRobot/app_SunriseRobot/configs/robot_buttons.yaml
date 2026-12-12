@@ -9,6 +9,11 @@ verbose: 1
 # controllers/bindings.py (robot_buttons_layout); the long-press time is button_press_required_time in
 # robot_head.yaml, shared with the controllers.
 
+# false turns both buttons off: their own actions and the shutdown gesture (both held, supervisor.yaml), so one
+# setting covers all of them. For a delicate test, when brushing against the cables could count as a press.
+# Read at start: restart robot_control and robot_supervisor after changing it
+enabled: true
+
 # seconds between two readings of the pins
 poll_interval: 0.02
 

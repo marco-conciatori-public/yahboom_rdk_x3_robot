@@ -77,8 +77,10 @@ class RobotButtons(object):
         self.poll_interval = parameters['poll_interval']
         self.debounce_time = parameters['debounce_time']
         self.repress_lockout = parameters['repress_lockout']
+        self.enabled = parameters['enabled']
         self.bindings = bindings
-        self.buttons = dict(buttons)
+        # turned off: the pins are never set up nor read, so nothing they pick up can count as a press
+        self.buttons = dict(buttons) if self.enabled else {}
 
         mode = GPIO.getmode()
         if mode is None:
@@ -111,10 +113,17 @@ class RobotButtons(object):
                 self.bindings.dispatch(input_name, change)
 
     def run(self) -> None:
+        if not self.enabled:
+            if self.verbose >= 1:
+                print('Robot buttons turned off (enabled: false in robot_buttons.yaml)')
+            # shows as 'stopped' on the panel's Threads page, not as a dead thread
+            thread_health.mark_stopped(reason='turned off in robot_buttons.yaml')
+            return
         while True:
             thread_health.beat()
             self.poll()
             time.sleep(self.poll_interval)
 
     def close(self) -> None:
-        GPIO.cleanup(list(self.buttons))
+        if self.buttons:
+            GPIO.cleanup(list(self.buttons))

@@ -44,7 +44,9 @@ TEST_CONFIGS = {
     },
     'controller_loop.yaml': {'verbose': 0, 'loop_sleep_time': 0.02, 'min_allowed_distance': [0.2, 0.4]},
     'lidar_listener.yaml': {'verbose': 0},
-    'robot_buttons.yaml': {'verbose': 0, 'poll_interval': 0.02, 'debounce_time': 0.07, 'repress_lockout': 0.3},
+    'robot_buttons.yaml': {
+        'verbose': 0, 'poll_interval': 0.02, 'debounce_time': 0.07, 'repress_lockout': 0.3, 'enabled': True,
+    },
 }
 BUTTON_COOLDOWN = TEST_CONFIGS['controller_bindings.yaml']['button_cooldown']
 HOLD_TIME = 2.0  # robot_head.button_press_required_time in these tests
@@ -129,6 +131,8 @@ def _import_controllers():
     stubs['Hobot.GPIO'] = fake_gpio
     stubs['thread_health'] = types.ModuleType('thread_health')
     stubs['thread_health'].beat = lambda name=None: None
+    stubs['thread_health'].stopped = []
+    stubs['thread_health'].mark_stopped = lambda reason=None, name=None: stubs['thread_health'].stopped.append(reason)
 
     saved = {name: sys.modules.get(name) for name in stubs}
     sys.modules.update(stubs)
@@ -898,6 +902,24 @@ def test_robot_buttons_driver_second_press_after_the_lockout_is_normal():
     driver, log = _robot_buttons_driver(rig)
     _feed(rig, driver, BLUE_PIN, [0] * 8 + [1] * 20 + [0] * 8 + [1] * 10)
     assert driver_inputs(log) == [('button_robot_blue', True), ('button_robot_blue', False)] * 2
+
+
+def test_robot_buttons_driver_turned_off_ignores_the_pins():
+    # enabled: false, for a delicate test: brushing the cables must not count as a press
+    rig = Rig()
+    fake_gpio.levels = {}  # never set up: reading a pin would raise KeyError
+    log = []
+    driver = robot_buttons.RobotButtons(bindings=FakePart(log, 'buttons'),
+                                        buttons={BLUE_PIN: 'button_robot_blue', RED_PIN: 'button_robot_red'},
+                                        enabled=False)
+    assert fake_gpio.levels == {}
+    driver.poll()
+    thread_health = robot_buttons.thread_health
+    thread_health.stopped.clear()
+    driver.run()  # returns instead of polling forever
+    assert thread_health.stopped == ['turned off in robot_buttons.yaml']
+    driver.close()
+    assert log == []
 
 
 def test_led_writes_both_pins_under_its_lock():

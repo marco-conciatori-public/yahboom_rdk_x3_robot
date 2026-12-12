@@ -40,6 +40,8 @@ from robot_link import config  # noqa: E402
 from robot_link.common import print_exception, root_disk_errors  # noqa: E402
 
 CONFIG_PATH = APP_FOLDER / 'configs' / 'supervisor.yaml'
+# its enabled switch turns off the buttons' own actions (main app) and the shutdown gesture here
+BUTTONS_CONFIG_PATH = APP_FOLDER / 'configs' / 'robot_buttons.yaml'
 SYSFS_GPIO = '/sys/class/gpio'
 
 # dead-peer detection, as in ethernet_connection/panel_server.py
@@ -273,6 +275,7 @@ class Supervisor:
             'poll_interval': parameters['shutdown_button_poll_interval'],
             'release_tolerance': parameters['shutdown_button_release_tolerance'],
         }
+        self.buttons_enabled = config.import_args(yaml_path=str(BUTTONS_CONFIG_PATH))['enabled']
         self.reader = SystemReader(parameters)
         self.connections = []
         self._power_off_lock = threading.Lock()
@@ -306,6 +309,10 @@ class Supervisor:
                 time.sleep(self.retry_interval)
 
     def start_shutdown_buttons(self) -> None:
+        if not self.buttons_enabled:
+            if self.verbose >= 1:
+                print('Shutdown gesture off: the body buttons are turned off (enabled: false in robot_buttons.yaml)')
+            return
         if not self.shutdown_buttons_parameters['board_pins']:
             return
         buttons = ShutdownButtons(on_held=lambda: self.power_off(reason=panel.POWER_OFF_REASON_BUTTONS),
