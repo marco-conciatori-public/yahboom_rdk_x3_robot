@@ -15,9 +15,12 @@ body:not(.render) .figure svg {
 }
 
 /* ?embed (in the website's iframe): the site's own background, little padding, and the drawing at its full width
-   (the frame is as tall as the page, so a cap on 100vh would only shrink it) */
+   (the frame is as tall as the page, so a cap on 100vh would only shrink it). No scroll bar: the frame follows the
+   page's height, and a bar shown in the moment before it catches up (the panel grows when a part is pointed at)
+   only narrows the drawing back and forth. Body overflow applies to the window, since html keeps the default. */
 body.wiring.embed {
   background: transparent;
+  overflow: hidden;
 }
 
 body.wiring.embed main {

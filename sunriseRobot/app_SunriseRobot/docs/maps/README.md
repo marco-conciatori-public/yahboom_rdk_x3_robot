@@ -56,7 +56,7 @@ drawn to a grey **outside** box, the node on the other side at the level where t
 RDK X3 board, the Jetson's Ethernet shows as "Jetson side"). Links between parts of the same child are hidden
 until you open that child. State is in the URL hash (`#view=rdk_side&off=power,usb&sel=lidar`).
 `?embed` is the page for an iframe (the website's setup page): no title, page links or intro, a transparent
-background, views changed without history steps, a part's `page` opened in a new tab, and its height posted to
+background, no scroll bar (the frame follows the page's height), views changed without history steps, a part's `page` opened in a new tab, and its height posted to
 the parent as `{frameHeight}` whenever it changes, so the frame can fit it.
 
 The JSON in `<script id="wiring">`:
