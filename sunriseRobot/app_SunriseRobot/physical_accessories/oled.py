@@ -112,7 +112,10 @@ class Oled:
 
     def status_lines(self) -> list:
         head = self.robot_head
-        if head.robot_mode == gc.MODE_AUTONOMOUS_VISION:
+        if head.robot_mode == gc.MODE_AUTONOMOUS and head.robot_sub_mode == gc.SUB_MODE_DRAFTING:
+            # the cards are on the touch panel; here only that it is drafting and the wheels are off
+            return ['Auto: drafting', 'wheels off', f'IP: {local_ip()}', self.battery_line()]
+        if head.robot_mode == gc.MODE_AUTONOMOUS:
             target = head.tracking_target_list[head.tracking_target_pos].replace('_', ' ').title()
             model = short_model_name(head.vision_model_list[head.vision_model_pos])
             return ['Auto: vision', f'target: {target}', f'model: {model}', self.battery_line()]

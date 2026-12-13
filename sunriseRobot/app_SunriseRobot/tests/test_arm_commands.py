@@ -216,7 +216,7 @@ def test_voice_command_in_arm_sub_mode_is_left_to_the_loop():
 
 def test_voice_command_in_autonomous_mode_is_refused():
     arm, clock = make_arm()
-    arm.robot_head.robot_mode, arm.robot_head.robot_sub_mode = gc.MODE_AUTONOMOUS_VISION, None
+    arm.robot_head.robot_mode, arm.robot_head.robot_sub_mode = gc.MODE_AUTONOMOUS, gc.SUB_MODE_VISION
     voice(arm).control_gripper(rotation=45)
     assert arm.desired_angle_list == [10, 20, 30, 40, 50, 30]
     assert arm.robot_body.take() == []

@@ -8,17 +8,19 @@ BUS_ARG_2_LIGHT_MODE = 0x04
 LIGHT_STOP_CMD = 0
 LIGHT_EFFECT_CMD_LIST = [0, 1, 2, 3, 4]
 
-# robot modes
+# robot modes. The touch panel acts on some of these names too, so robot_link.panel holds the same values
+# (tests/test_mode_names.py checks they agree)
 MODE_USER_CONTROLLED = 'user_controlled'
-MODE_AUTONOMOUS_VISION = 'autonomous_vision'
+MODE_AUTONOMOUS = 'autonomous'
 # MODE_AUTONOMOUS_SOUND = 'autonomous_sound'
 # robot sub modes
 SUB_MODE_WHEELS = 'wheels'
 SUB_MODE_ARM_FK = 'arm_fk'
 SUB_MODE_ARM_IK = 'arm_ik'
-# card drafting (mtg_cube_draft, on the Jetson), a sub-mode of the autonomous mode next to the vision tracking. The
-# panel's "look and choose" is only forwarded in it (panel_server._draft_look); its own entry in the mode lists, with
-# the motors off and the Jetson told (robot_link.drafting), comes with mtg_cube_draft's task 1.4
+# the autonomous mode's two, in this order: the vision tracking (vision/vision_agent.py) first, so entering the
+# autonomous mode does what it did before the drafting came; then the card drafting (draft_mode.py, the recognition
+# runs on the Jetson), motors off
+SUB_MODE_VISION = 'vision'
 SUB_MODE_DRAFTING = 'drafting'
 
 # beep durations

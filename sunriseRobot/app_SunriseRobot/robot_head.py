@@ -209,11 +209,45 @@ class RobotHead:
             self.connected_controllers -= 1
             return True
 
+    def add_sub_mode(self, mode: str, sub_mode: str, first: bool = False) -> None:
+        """
+        Make a sub-mode available, and its mode with it if this is the mode's first: a subsystem that started
+        offers its sub-mode this way (the vision agent and the drafting, both in the autonomous mode).
+        :param first: put it before the mode's other sub-modes, so entering the mode enters it. Otherwise after.
+        """
+        with self.state_lock:
+            if mode not in self.robot_mode_list:
+                self.robot_mode_list.append(mode)
+            sub_modes = self.robot_sub_mode_dict.setdefault(mode, [])
+            if sub_mode in sub_modes:
+                return
+            if first:
+                sub_modes.insert(0, sub_mode)
+            else:
+                sub_modes.append(sub_mode)
+
+    def remove_sub_mode(self, mode: str, sub_mode: str) -> None:
+        """
+        Make a sub-mode unavailable, and its mode with it if no other sub-mode is left: a subsystem that failed at
+        runtime cannot be entered any more (the vision agent crashing). A robot in it goes back to the first mode,
+        with the callbacks, as set_mode does.
+        """
+        with self.state_lock:
+            sub_modes = self.robot_sub_mode_dict.get(mode)
+            if not sub_modes or sub_mode not in sub_modes:
+                return
+            if self.robot_mode == mode and self.robot_sub_mode == sub_mode:
+                self.set_mode(self.robot_mode_list[0], beep=None)
+            sub_modes.remove(sub_mode)
+            if not sub_modes:
+                del self.robot_sub_mode_dict[mode]
+                self.remove_mode(mode=mode)
+
     def remove_mode(self, mode: str) -> None:
         """
         Remove a mode from the list of available modes, falling back to the first remaining mode if the robot
         was currently in it. Used when a subsystem fails at runtime and its mode can no longer be entered
-        (e.g. the vision agent crashing removes MODE_AUTONOMOUS_VISION).
+        (remove_sub_mode, when the mode's last sub-mode goes).
         Takes the same lock as next_mode: that method reads an index into robot_mode_list and then indexes
         back into it, so a removal landing between the two would raise IndexError.
         :param mode: the mode to remove. Does nothing if it is not in the list.
@@ -233,12 +267,15 @@ class RobotHead:
                 (self.robot_mode_list.index(self.robot_mode) + 1) % len(self.robot_mode_list)
             ])
 
-    def set_mode(self, mode: str, only_from: str = None, beep=gc.MEDIUM_BEEP) -> bool:
+    def set_mode(self, mode: str, only_from: str = None, only_from_sub_mode: str = None,
+                 beep=gc.MEDIUM_BEEP) -> bool:
         """
         Switch to `mode`, with the mode and sub-mode callbacks and a beep, as next_mode does.
         :param mode: one of robot_mode_list.
         :param only_from: switch only if the robot is still in this mode (e.g. the vision agent leaving its own
             mode must not undo a mode change the user made in the meantime).
+        :param only_from_sub_mode: the same for the sub-mode (the vision agent leaves the vision sub-mode only, not
+            the drafting the user may have switched to meanwhile).
         :param beep: beep length in ms to notify the user; None for no beep (the caller gives its own signal).
         :return: whether the switch happened.
         """
@@ -251,6 +288,8 @@ class RobotHead:
         # callbacks are short (they set fields and send a few UART frames), so the lock is never held long.
         with self.state_lock:
             if mode not in self.robot_mode_list or (only_from is not None and self.robot_mode != only_from):
+                return False
+            if only_from_sub_mode is not None and self.robot_sub_mode != only_from_sub_mode:
                 return False
             self.led_3_pin.set_color(gc.POWER_OFF)
             self.internal_light.stop()

@@ -209,7 +209,8 @@ MODES = {
     'W': (gc.MODE_USER_CONTROLLED, gc.SUB_MODE_WHEELS),
     'FK': (gc.MODE_USER_CONTROLLED, gc.SUB_MODE_ARM_FK),
     'IK': (gc.MODE_USER_CONTROLLED, gc.SUB_MODE_ARM_IK),
-    'AV': (gc.MODE_AUTONOMOUS_VISION, None),
+    'AV': (gc.MODE_AUTONOMOUS, gc.SUB_MODE_VISION),
+    'AD': (gc.MODE_AUTONOMOUS, gc.SUB_MODE_DRAFTING),
 }
 
 
@@ -311,7 +312,7 @@ def driver_inputs(log):
 PS2 = ('ps2',)
 QUEST = ('quest',)
 BOTH = ('ps2', 'quest')
-ALL_MODES = ('W', 'FK', 'IK', 'AV')
+ALL_MODES = ('W', 'FK', 'IK', 'AV', 'AD')
 ARM = ('FK', 'IK')
 PRESS_RELEASE_NOTHING = [(True, []), (False, [])]
 
@@ -349,6 +350,12 @@ CASES = [
     (PS2, ('W',), 'dpad_x', [(1.0, [call('head.set_movement', speed_y=1.0)])]),
     (PS2, ('FK',), 'dpad_x', [(1.0, [call('arm.update_speed_fk', servo_id=3, value=1.0)])]),
     (PS2, ('IK',), 'dpad_x', [(1.0, [])]),
+    # the drafting: no arrows, sticks or face buttons (the look is a touch panel button)
+    (BOTH, ('AD',), 'stick_left_x', [(0.5, [])]),
+    (BOTH, ('AD',), 'stick_right_y', [(0.8, [])]),
+    (PS2, ('AD',), 'dpad_x', [(1.0, []), (0.0, [])]),
+    (PS2, ('AD',), 'dpad_y', [(1.0, []), (0.0, [])]),
+    (BOTH, ('AD',), 'button_east', PRESS_RELEASE_NOTHING),
     (PS2, ('AV',), 'dpad_x', [(1.0, [call('head.next_target')]), (0.0, []),
                               (-1.0, [call('head.previous_target')])]),
     (PS2, ('W',), 'dpad_y', [(1.0, [call('head.set_movement', speed_x=1.0)])]),
@@ -395,7 +402,9 @@ CASES = [
     # changed in step 4: the Quest's select skips the sub-modes it does not use (FK)
     (QUEST, ALL_MODES, 'button_select', [(True, []), (False, [call('head.next_sub_mode',
                                                                    allowed=(gc.SUB_MODE_WHEELS,
-                                                                            gc.SUB_MODE_ARM_IK))])]),
+                                                                            gc.SUB_MODE_ARM_IK,
+                                                                            gc.SUB_MODE_VISION,
+                                                                            gc.SUB_MODE_DRAFTING))])]),
     # start: arm rigid / loose in the arm sub-modes
     (PS2, ARM, 'button_start', [(True, [call('arm.toggle_rigid')]), (False, [])]),
     (QUEST, ('IK',), 'button_start', [(True, [call('arm.toggle_rigid')]), (False, [])]),

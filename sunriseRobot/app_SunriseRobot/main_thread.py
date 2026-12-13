@@ -10,6 +10,7 @@ import thread_health
 import global_constants as gc
 from robot_body import RobotBody
 from robot_head import RobotHead
+from draft_mode import DraftMode
 from gpio.led_3_pin import Led3Pin
 from gpio.robot_buttons import RobotButtons
 from physical_accessories.arm import Arm
@@ -266,6 +267,13 @@ def main_loop(**kwargs):
     except Exception as e:
         utils.print_exception(exception=e, message='Ethernet server error')
 
+    # the card drafting sub-mode of the autonomous mode (the recognition runs on the Jetson, told over the link above)
+    try:
+        DraftMode(robot_head=robot_head, robot_body=robot_body, ethernet_server=ethernet_server,
+                  verbose=parameters['verbose'])
+    except Exception as e:
+        utils.print_exception(exception=e, message='Draft mode error')
+
     # intra-robot audio bridge to the Jetson Nano: streams the ReSpeaker microphone (processed channel + VAD)
     # out to the Jetson, and plays the Jetson's TTS audio back through the ReSpeaker speakers.
     try:
@@ -376,7 +384,8 @@ def task_vision_agent(**kwargs):
     thread_health.register()
     robot_head = kwargs['robot_head']
     try:
-        robot_head.robot_mode_list.append(gc.MODE_AUTONOMOUS_VISION)
+        # first among the autonomous mode's sub-modes: entering the mode starts the tracking, as before the drafting
+        robot_head.add_sub_mode(mode=gc.MODE_AUTONOMOUS, sub_mode=gc.SUB_MODE_VISION, first=True)
         from vision.vision_agent import VisionAgent
         vision_agent = VisionAgent(**kwargs)
         while True:
@@ -385,8 +394,9 @@ def task_vision_agent(**kwargs):
     except Exception as e:
         thread_health.report_exception(exception=e, message='Vision agent error')
         # goes through robot_head so the removal is serialized with next_mode(), which reads an index into
-        # robot_mode_list and then indexes back into it (a removal landing between the two raises IndexError)
-        robot_head.remove_mode(mode=gc.MODE_AUTONOMOUS_VISION)
+        # robot_mode_list and then indexes back into it (a removal landing between the two raises IndexError).
+        # Only the sub-mode goes: the drafting still needs the autonomous mode
+        robot_head.remove_sub_mode(mode=gc.MODE_AUTONOMOUS, sub_mode=gc.SUB_MODE_VISION)
 
 
 # def task_sound_agent(**kwargs):

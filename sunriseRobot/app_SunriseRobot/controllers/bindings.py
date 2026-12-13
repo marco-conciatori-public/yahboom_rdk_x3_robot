@@ -37,7 +37,8 @@ from controllers.adapters import Axis, ButtonAxis, Press, Hold, Cooldown, Flick,
 ANY = '*'
 ANY_KEY = (ANY, ANY)  # bindings active in every mode and sub-mode
 USER = gc.MODE_USER_CONTROLLED
-AUTONOMOUS_VISION = gc.MODE_AUTONOMOUS_VISION
+# the vision tracking only: in the drafting, the autonomous mode's other sub-mode, the arrows do nothing
+AUTONOMOUS_VISION = (gc.MODE_AUTONOMOUS, gc.SUB_MODE_VISION)
 WHEELS = gc.SUB_MODE_WHEELS
 ARM_FK = gc.SUB_MODE_ARM_FK
 ARM_IK = gc.SUB_MODE_ARM_IK
@@ -82,7 +83,7 @@ def gamepad_layout(bindings) -> dict:
             inputs.BUTTON_L1: Press(head.toggle_hotspot),
             inputs.BUTTON_R1: Press(head.toggle_ros2_vr_connection),
         },
-        (AUTONOMOUS_VISION, ANY): {
+        AUTONOMOUS_VISION: {
             inputs.DPAD_X: Flick(pos=head.next_target, neg=head.previous_target,
                                  threshold=bindings.flick_threshold),
             inputs.DPAD_Y: Flick(pos=head.next_vision_model, neg=head.previous_vision_model,
@@ -150,8 +151,9 @@ def _arm_layout(bindings) -> dict:
     }
 
 
-# The Quest has too few inputs to drive the arm servo by servo, so it never selects FK (plan, Decisions).
-QUEST_SUB_MODES = (WHEELS, ARM_IK)
+# The Quest has too few inputs to drive the arm servo by servo, so it never selects FK (plan, Decisions). The
+# autonomous mode's two it does select: they need no input at all.
+QUEST_SUB_MODES = (WHEELS, ARM_IK, gc.SUB_MODE_VISION, gc.SUB_MODE_DRAFTING)
 
 
 def quest_layout(bindings) -> dict:
@@ -171,7 +173,7 @@ def quest_layout(bindings) -> dict:
             inputs.BUTTON_L1: None,  # hotspot
             inputs.BUTTON_R1: None,  # ROS2
         },
-        (AUTONOMOUS_VISION, ANY): {
+        AUTONOMOUS_VISION: {
             # no dpad on the Quest: flicks of the right stick (unused in this mode) do what the PS2 arrows do
             inputs.STICK_RIGHT_X: Flick(pos=head.next_target, neg=head.previous_target,
                                         threshold=bindings.flick_threshold),

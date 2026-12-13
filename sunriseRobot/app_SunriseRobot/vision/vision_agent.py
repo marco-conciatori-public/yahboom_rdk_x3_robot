@@ -104,6 +104,9 @@ class VisionAgent(object):
         self.auto_headlight = headlight_parameters['auto_in_vision_mode'] and self.headlight is not None
         self.auto_brightness_threshold = headlight_parameters['auto_brightness_threshold']
         self._auto_headlight_on = False
+        # handed back the moment the sub-mode ends, not at this agent's next cycle: the drafting, the other
+        # autonomous sub-mode, switches the headlight on as it starts, and a late hand-back would switch it off
+        robot_head.add_sub_mode_callback(gc.SUB_MODE_VISION, self._hand_back_headlight, start=False)
 
     def set_zero_speed(self):
         self.speed_x = 0
@@ -123,10 +126,8 @@ class VisionAgent(object):
         if self.use_led_3_pin:
             self.led_3_pin.set_color(gc.POWER_OFF)
 
-        # hand the headlight back when leaving vision mode (turn off only what auto control turned on)
-        if self._auto_headlight_on:
-            self.headlight.turn_off()
-            self._auto_headlight_on = False
+        # normally handed back already, by the sub-mode's end callback
+        self._hand_back_headlight()
 
         # destroy lidar listener
         if self.lidar_is_active:
@@ -164,7 +165,8 @@ class VisionAgent(object):
         return self.detectors[kind]
 
     def autonomous_behavior(self):
-        if self.robot_head.robot_mode == gc.MODE_AUTONOMOUS_VISION:
+        if (self.robot_head.robot_mode == gc.MODE_AUTONOMOUS and
+                self.robot_head.robot_sub_mode == gc.SUB_MODE_VISION):
             if not self.agent_active:
                 self.activate_agent()
             model_name = self.robot_head.vision_model_list[self.robot_head.vision_model_pos]
@@ -427,7 +429,8 @@ class VisionAgent(object):
         # instead of the mode change beep. The next autonomous_behavior call sees the new mode and deactivates the
         # agent (camera / worker, lidar listener, headlight).
         self.set_zero_speed()
-        if self.robot_head.set_mode(gc.MODE_USER_CONTROLLED, only_from=gc.MODE_AUTONOMOUS_VISION, beep=None):
+        if self.robot_head.set_mode(gc.MODE_USER_CONTROLLED, only_from=gc.MODE_AUTONOMOUS,
+                                    only_from_sub_mode=gc.SUB_MODE_VISION, beep=None):
             self.robot_head.target_reached_count += 1
             self.sound_effects.play('target_reached')
 
@@ -556,16 +559,29 @@ class VisionAgent(object):
 
     def _apply_auto_headlight(self, brightness: float) -> None:
         # turn the external headlight on automatically when the scene is dark. Latched: once on it
-        # stays on until vision mode ends (deactivate_agent), to avoid it flickering off as soon as
+        # stays on until the vision sub-mode ends (_hand_back_headlight), to avoid it flickering off as soon as
         # its own light brightens the view.
         if not self.auto_headlight or self._auto_headlight_on:
             return
         if brightness < self.auto_brightness_threshold:
-            self.headlight.turn_on()
-            self._auto_headlight_on = True
+            # under the mode lock, and only still in the vision sub-mode: a frame taken just before the switch to
+            # the drafting must not leave this agent owning the light the drafting switched on
+            with self.robot_head.state_lock:
+                if self.robot_head.robot_sub_mode != gc.SUB_MODE_VISION or self.headlight.is_on:
+                    return
+                self.headlight.turn_on()
+                self._auto_headlight_on = True
             if self.verbose >= 1:
                 print(f'Dark scene (brightness {brightness:.0f} < {self.auto_brightness_threshold}); '
                       f'turning headlight on.')
+
+    def _hand_back_headlight(self) -> None:
+        """Turn off the headlight only if the automatic control turned it on (the vision sub-mode's end callback,
+        so under the mode lock)."""
+        with self.robot_head.state_lock:
+            if self._auto_headlight_on:
+                self.headlight.turn_off()
+                self._auto_headlight_on = False
 
     def __del__(self):
         self.deactivate_agent()

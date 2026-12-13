@@ -155,20 +155,26 @@ def test_user_mode_lines():
 
 
 def test_vision_mode_lines():
-    oled = make_oled(head=FakeHead(mode=gc.MODE_AUTONOMOUS_VISION, sub_mode=None))
+    oled = make_oled(head=FakeHead(mode=gc.MODE_AUTONOMOUS, sub_mode=gc.SUB_MODE_VISION))
     assert oled.status_lines() == ['Auto: vision', 'target: Person', 'model: yolov8s BPU', 'Battery: 80.0%']
+
+
+def test_drafting_lines():
+    oled = make_oled(head=FakeHead(mode=gc.MODE_AUTONOMOUS, sub_mode=gc.SUB_MODE_DRAFTING))
+    assert oled.status_lines() == ['Auto: drafting', 'wheels off', 'IP: 192.168.1.10', 'Battery: 80.0%']
 
 
 def test_every_line_fits_the_screen():
     too_long = []
     heads = [FakeHead(sub_mode=sub_mode) for sub_mode in (gc.SUB_MODE_WHEELS, gc.SUB_MODE_ARM_FK, gc.SUB_MODE_ARM_IK)]
+    heads.append(FakeHead(mode=gc.MODE_AUTONOMOUS, sub_mode=gc.SUB_MODE_DRAFTING))
     for status in ('active', 'inactive', 'processing'):
         head = FakeHead()
         head.ros2_vr_connection_status = status
         heads.append(head)
     for target_pos in range(3):
         for model_pos in range(len(VISION_MODELS)):
-            head = FakeHead(mode=gc.MODE_AUTONOMOUS_VISION, sub_mode=None)
+            head = FakeHead(mode=gc.MODE_AUTONOMOUS, sub_mode=gc.SUB_MODE_VISION)
             head.tracking_target_pos, head.vision_model_pos = target_pos, model_pos
             heads.append(head)
     for head in heads:

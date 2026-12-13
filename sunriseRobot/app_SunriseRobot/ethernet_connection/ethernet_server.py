@@ -98,6 +98,9 @@ class EthernetServer:
         self.socket = None
         self.active_connections = []
         self.connection_counter = 0
+        # called with each new ConnectionHandler, before it starts: a state the Jetson must know from the moment it
+        # connects is queued here (draft_mode.py: whether the robot is drafting)
+        self.on_connect = []
         self.is_active = False
         self.verbose = parameters['verbose']
         self.function_caller = FunctionCaller(
@@ -192,6 +195,11 @@ class EthernetServer:
                 on_command=self.robot_head.note_command,
             )
             self.active_connections.append(new_connection)
+            for callback in self.on_connect:
+                try:
+                    callback(new_connection)
+                except Exception as e:
+                    utils.print_exception(exception=e, message='Ethernet server: on_connect callback failed')
             new_connection.start()
 
         if self.socket:

@@ -405,9 +405,9 @@ class PanelServer:
         }
 
     def _vision(self, now: float):
-        """The last detection of the vision mode with its age, None outside that mode."""
+        """The last detection of the vision sub-mode with its age, None outside it."""
         detection = self.robot_head.vision_detection
-        if detection is None or self.robot_head.robot_mode != gc.MODE_AUTONOMOUS_VISION:
+        if detection is None or self.robot_head.robot_sub_mode != gc.SUB_MODE_VISION:
             return None
         report = {key: value for key, value in detection.items() if key != 'time'}
         report['age'] = round(max(0.0, now - detection['time']), 2)
