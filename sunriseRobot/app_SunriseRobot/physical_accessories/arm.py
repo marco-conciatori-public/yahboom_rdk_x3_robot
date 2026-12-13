@@ -372,10 +372,15 @@ class Arm:
         self.fold()
 
     def fold(self) -> None:
+        # fold the arm to a safe position, so it doesn't hit against anything
+        self.hold_pose(self.FOLDED_POSITION)
+
+    def hold_pose(self, angle_list: list) -> None:
+        """Move the arm to angle_list and keep it there, outside the arm sub modes (folding, the drafting's pose).
+        A list shorter than 6 leaves the last servos as they are (the gripper, for the 5 angles of a pose)."""
         # for safety, block the arm, so it doesn't move
         self.toggle_rigid(rigid=True)
-        # fold the arm to a safe position, so it doesn't hit against anything
-        self.set_desired_angles(self.FOLDED_POSITION)
+        self.set_desired_angles(angle_list)
         self.send_desired_angles()
         self.servo_speed_list = [0, 0, 0, 0, 0, 0]
         self.gripper_speed = [0, 0, 0]

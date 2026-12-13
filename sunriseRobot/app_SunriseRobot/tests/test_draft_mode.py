@@ -2,8 +2,8 @@
 # coding=utf-8
 """
 The autonomous mode's two sub-modes, the vision tracking and the card drafting (draft_mode.py): the order they come
-in, what entering and leaving the drafting does (wheels, headlight, the Jetson told), the state a newly connected
-Jetson gets, and a sub-mode going away when its subsystem fails.
+in, what entering and leaving the drafting does (wheels, arm, headlight, the Jetson told), the state a newly
+connected Jetson gets, and a sub-mode going away when its subsystem fails.
 
 The RobotHead is built without its constructor, which needs the robot's configs, and its hardware is replaced by
 fakes that log. Run with pytest, or directly (IDE Run button); it works from any working directory.
@@ -13,7 +13,8 @@ import types
 import threading
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+APP_FOLDER = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(APP_FOLDER))
 
 # only the modules that need the robot's libraries are replaced, and only while robot_head.py is imported
 _stubs = {name: types.ModuleType(name) for name in ('args', 'utils', 'hotspot', 'ros2', 'ros2.ros2_processes')}
@@ -62,12 +63,14 @@ class FakeHeadlight(object):
 
 
 class FakeEthernetServer(object):
-    def __init__(self):
+    def __init__(self, log: list = None):
         self.on_connect = []
         self.sent = []
+        self.log = log if log is not None else []
 
     def send_command(self, name, args=None):
         self.sent.append((name, args))
+        self.log.append(('jetson.' + name, (), args))
 
 
 class FakeConnection(object):
@@ -97,12 +100,26 @@ def make_head(log: list, headlight_on: bool = False):
     return head
 
 
-def make_robot(headlight_on: bool = False):
+POSE = [91, 15, 28, 83, 90]
+
+
+def make_draft_mode(head, server, arm, **kwargs):
+    # the repo's own config instead of the robot's absolute path, only while it is read
+    robot_config_folder = gc.CONFIG_FOLDER_PATH
+    gc.CONFIG_FOLDER_PATH = str(APP_FOLDER / 'configs') + '/'
+    try:
+        return DraftMode(robot_head=head, robot_body=head.robot_body, arm=arm, ethernet_server=server, verbose=0,
+                         **kwargs)
+    finally:
+        gc.CONFIG_FOLDER_PATH = robot_config_folder
+
+
+def make_robot(headlight_on: bool = False, with_arm: bool = True, **kwargs):
     """A head with both autonomous sub-modes, the drafting registered first: the vision still comes first."""
     log = []
     head = make_head(log, headlight_on=headlight_on)
-    server = FakeEthernetServer()
-    draft = DraftMode(robot_head=head, robot_body=head.robot_body, ethernet_server=server)
+    server = FakeEthernetServer(log)
+    draft = make_draft_mode(head, server, arm=Logger(log, 'arm') if with_arm else None, **kwargs)
     head.add_sub_mode(mode=gc.MODE_AUTONOMOUS, sub_mode=gc.SUB_MODE_VISION, first=True)
     return head, draft, server, log
 
@@ -137,6 +154,48 @@ def test_entering_the_drafting_stops_the_wheels_lights_the_mat_and_tells_the_jet
     assert (head.speed_x, head.speed_y, head.speed_z) == (0, 0, 0)
     assert head.headlight.is_on
     assert server.sent == [(drafting.CMD_SET_DRAFT_MODE, {'active': True})]
+
+
+def test_the_shipped_config_has_a_pose_for_the_arm():
+    head, draft, server, log = make_robot()
+    assert draft.pose == POSE
+
+
+def test_entering_the_drafting_poses_the_arm_before_the_jetson_opens_the_camera():
+    head, draft, server, log = make_robot(pose=POSE)
+    head.next_mode()
+    del log[:]
+    head.next_sub_mode()
+    names = [name for name, args, kwargs in log]
+    assert calls(log, 'arm.') == [('arm.hold_pose', (POSE,), {})]
+    assert names.index('arm.hold_pose') < names.index('jetson.' + drafting.CMD_SET_DRAFT_MODE)
+
+
+def test_leaving_the_drafting_folds_the_arm():
+    head, draft, server, log = make_robot(pose=POSE)
+    head.next_mode()
+    head.next_sub_mode()
+    del log[:]
+    head.next_sub_mode()  # back to the vision, where the arm is folded as everywhere outside the arm sub-modes
+    assert calls(log, 'arm.') == [('arm.fold', (), {})]
+
+
+def test_without_a_pose_or_an_arm_the_arm_is_left_alone():
+    for kwargs in ({'pose': None}, {'with_arm': False}):
+        head, draft, server, log = make_robot(**kwargs)
+        head.next_mode()
+        head.next_sub_mode()
+        assert draft.active() and calls(log, 'arm.hold_pose') == []
+        assert server.sent == [(drafting.CMD_SET_DRAFT_MODE, {'active': True})]
+
+
+def test_a_pose_that_is_not_five_angles_is_refused():
+    try:
+        make_robot(pose=[91, 15, 28, 83])
+    except ValueError as e:
+        assert 'servos 1 to 5' in str(e)
+    else:
+        raise AssertionError('a 4-angle pose was accepted')
 
 
 def test_leaving_the_drafting_turns_off_only_the_headlight_it_turned_on():

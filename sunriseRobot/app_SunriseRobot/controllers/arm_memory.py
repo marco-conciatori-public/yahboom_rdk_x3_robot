@@ -22,6 +22,8 @@ class ArmMemory(object):
             fallback=self.arm.desired_angle_list,
             exclude_gripper_opening=True,
         )
+        # the slots last until the app stops: printed, a position can be kept in a config (draft_mode.yaml's pose)
+        print(f'Arm position stored in {slot}: {self._positions[slot]}', flush=True)
 
     def recall(self, slot: str) -> None:
         if slot in self._positions:

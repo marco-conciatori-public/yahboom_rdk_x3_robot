@@ -269,8 +269,7 @@ def main_loop(**kwargs):
 
     # the card drafting sub-mode of the autonomous mode (the recognition runs on the Jetson, told over the link above)
     try:
-        DraftMode(robot_head=robot_head, robot_body=robot_body, ethernet_server=ethernet_server,
-                  verbose=parameters['verbose'])
+        DraftMode(robot_head=robot_head, robot_body=robot_body, arm=arm, ethernet_server=ethernet_server)
     except Exception as e:
         utils.print_exception(exception=e, message='Draft mode error')
 

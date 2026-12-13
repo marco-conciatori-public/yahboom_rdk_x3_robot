@@ -1,0 +1,18 @@
+# The card drafting sub-mode of the autonomous mode (draft_mode.py; the recognition runs on the Jetson).
+
+# Verbosity levels
+# 0: errors only
+# 1: errors and important information
+# 2: more information
+# 3: debug
+verbose: 1
+
+# Where entering the drafting puts the arm, so the arm camera looks down at the mat: the angles of servos 1 to 5, as
+# in Arm.FOLDED_POSITION (the gripper opening is left alone). Leaving the drafting folds the arm again. null keeps
+# the arm folded, and the drafting then sees whatever is in front of the folded arm.
+# A pose of the robot, not of a draft: the robot is parked at the mat to fit it (scripts/aim_camera.py in the Jetson
+# repo helps), never the other way round.
+# To record it again: in an arm sub-mode, aim the arm (the HUD on the touch panel shows the arm camera), hold a memory
+# slot button to store it, and copy the angles the log prints ("Arm position stored in slot_N: [...]") here.
+# Recorded 2026-12-13 by Marco on the robot.
+pose: [91, 15, 28, 83, 90]
