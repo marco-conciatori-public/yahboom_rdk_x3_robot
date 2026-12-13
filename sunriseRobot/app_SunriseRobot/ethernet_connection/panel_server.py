@@ -26,6 +26,7 @@ import args
 import thread_health
 import global_constants as gc
 from robot_link import panel
+from robot_link import drafting
 from robot_link import protocol
 from robot_link.common import print_exception
 
@@ -192,6 +193,7 @@ class PanelServer:
             panel.CMD_TOGGLE_LIDAR: robot_head.toggle_lidar_listener,
             panel.CMD_TOGGLE_HOTSPOT: robot_head.toggle_hotspot,
             panel.CMD_TOGGLE_ROS2: robot_head.toggle_ros2_vr_connection,
+            panel.CMD_DRAFT_LOOK: self._draft_look,
         }
         missing = set(panel.COMMANDS) - set(self._handlers) - {panel.CMD_STOP}
         assert not missing, f'panel commands without a handler: {sorted(missing)}'
@@ -332,6 +334,16 @@ class PanelServer:
         if self.internal_light is None:
             raise RuntimeError('internal light not available')
         self.internal_light.stop()
+
+    def _draft_look(self) -> None:
+        """The panel's "look and choose", for the Jetson, which captures the mat and recognises the cards
+        (robot_link.drafting). Refused here rather than there, so the panel's command result says why nothing
+        happens."""
+        if self.robot_head.robot_sub_mode != gc.SUB_MODE_DRAFTING:
+            raise RuntimeError('not in the drafting sub-mode')
+        if not self._jetson_command_link():
+            raise RuntimeError('the Jetson is not connected')
+        self.ethernet_server.send_command(drafting.CMD_DRAFT_LOOK)
 
     # ------------------------------------------------------------------ status
 

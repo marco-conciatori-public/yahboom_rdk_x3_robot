@@ -16,6 +16,10 @@ MODE_AUTONOMOUS_VISION = 'autonomous_vision'
 SUB_MODE_WHEELS = 'wheels'
 SUB_MODE_ARM_FK = 'arm_fk'
 SUB_MODE_ARM_IK = 'arm_ik'
+# card drafting (mtg_cube_draft, on the Jetson), a sub-mode of the autonomous mode next to the vision tracking. The
+# panel's "look and choose" is only forwarded in it (panel_server._draft_look); its own entry in the mode lists, with
+# the motors off and the Jetson told (robot_link.drafting), comes with mtg_cube_draft's task 1.4
+SUB_MODE_DRAFTING = 'drafting'
 
 # beep durations
 SHORT_BEEP = 50  # milliseconds
