@@ -1,0 +1,27 @@
+# The RDK X3's battery (2S LiPo, 7.4 V, 8000 mAh), as the motor board reads it: 0.1 V steps, in its speed report.
+# RobotBody feeds the readings to a robot_link.battery.BatteryGauge, which gives the voltage and the charge shown on
+# the OLED and the touch panel (how it smooths them: robot_link/battery.py).
+
+# cells in series (2S)
+cells: 2
+
+# seconds of readings averaged into the voltage shown
+window: 60
+
+# the wheels turning count as load (the voltage dips): their readings are left out, and so are those of this many
+# seconds after they stop, while the voltage recovers
+settle_time: 10
+
+# a wheel counts as turning above this measured speed (m/s, rad/s for the rotation; the board reports 0.001 steps)
+moving_speed: 0.005
+
+# when the window holds only loaded readings (a long drive), the last voltage at rest is kept for this many seconds,
+# then the loaded readings are used
+max_hold: 300
+
+# the percentage moves in steps of this many percent...
+percent_step: 5
+
+# ...and only once the charge is this fraction of a step past the middle between two steps, so it does not flicker
+# between them (0: plain rounding; below 0.5)
+hysteresis: 0.25

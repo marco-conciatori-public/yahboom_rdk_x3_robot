@@ -160,15 +160,6 @@ def display_image(image: np.ndarray,
         exit()
 
 
-def voltage_to_percent(voltage: float) -> float:
-    return change_range(value=voltage,
-                        original_min=gc.MIN_VOLTAGE,
-                        original_max=gc.MAX_VOLTAGE,
-                        new_min=0.0,
-                        new_max=100.0,
-                        )
-
-
 def microphone_angle_to_robot_angle(direction_of_arrival: float, microphone_robot_angle: float) -> float:
     assert 0 <= direction_of_arrival < 360, f'Invalid DOA angle: {direction_of_arrival}°'
     assert 0 <= microphone_robot_angle < 360, f'Invalid microphone forward angle: {microphone_robot_angle}°'

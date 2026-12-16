@@ -7,8 +7,8 @@ What they guard, each of which went wrong before the rewrite without anyone noti
 - an I2C error is retried instead of ending the screen thread (one Errno 5 left the screen frozen);
 - close() blanks the screen and switches it off, and nothing is drawn after it (the app's clean stop).
 
-Nothing robot-specific is needed: the screen driver (Adafruit_SSD1306), psutil, args, utils and thread_health are
-stubs, only PIL is real. Run it with
+Nothing robot-specific is needed: the screen driver (Adafruit_SSD1306), psutil, args and thread_health are stubs,
+only PIL and the battery gauge (robot_link.battery) are real. Run it with
     python -m pytest tests/test_oled.py
 or run this file directly (IDE Run button); it works from any working directory.
 """
@@ -23,6 +23,7 @@ if str(APP_FOLDER) not in sys.path:
     sys.path.insert(0, str(APP_FOLDER))
 
 import global_constants as gc  # noqa: E402  (plain constants, no dependencies)
+from robot_link.battery import BatteryGauge  # noqa: E402
 
 DISPLAYOFF = 0xAE
 CONFIG = {'verbose': 0, 'i2c_bus': 0, 'refresh_interval': 2, 'retry_interval': 5}
@@ -89,12 +90,11 @@ def _address(family, address):
 
 def _import_oled():
     stubs = {name: types.ModuleType(name) for name in
-             ('Adafruit_SSD1306', 'psutil', 'args', 'utils', 'thread_health')}
+             ('Adafruit_SSD1306', 'psutil', 'args', 'thread_health')}
     stubs['Adafruit_SSD1306'].SSD1306_128_32 = FakeSSD1306
     stubs['Adafruit_SSD1306'].SSD1306_DISPLAYOFF = DISPLAYOFF
     stubs['psutil'].net_if_addrs = lambda: interfaces
     stubs['args'].import_args = lambda yaml_path=None, **kwargs: dict(CONFIG, **kwargs)
-    stubs['utils'].voltage_to_percent = lambda voltage: voltage * 10
     for name in ('beat', 'record_exception', 'mark_stopped'):
         setattr(stubs['thread_health'], name, getattr(health, name))
     saved = {name: sys.modules.get(name) for name in stubs}
@@ -124,14 +124,17 @@ class FakeHead(object):
         self.vision_model_pos = 4
 
 
+class FailingBattery(object):
+    def read(self):
+        raise OSError('serial error')
+
+
 class FakeBody(object):
     def __init__(self, voltage=8.0):
-        self.voltage = voltage
-
-    def get_battery_voltage(self):
-        if self.voltage is None:
-            raise OSError('serial error')
-        return self.voltage
+        """voltage: one battery reading (8.0 V is 77.5% on 2S, shown as 80%), None: nothing read yet."""
+        self.battery = BatteryGauge(cells=2)
+        if voltage is not None:
+            self.battery.add(voltage)
 
 
 def make_oled(head=None, body=None):
@@ -151,17 +154,17 @@ def make_oled(head=None, body=None):
 
 def test_user_mode_lines():
     oled = make_oled(head=FakeHead(sub_mode=gc.SUB_MODE_ARM_IK))
-    assert oled.status_lines() == ['User: arm IK', 'ROS2 VR: off', 'IP: 192.168.1.10', 'Battery: 80.0%']
+    assert oled.status_lines() == ['User: arm IK', 'ROS2 VR: off', 'IP: 192.168.1.10', 'Battery: 80% 8.0V']
 
 
 def test_vision_mode_lines():
     oled = make_oled(head=FakeHead(mode=gc.MODE_AUTONOMOUS, sub_mode=gc.SUB_MODE_VISION))
-    assert oled.status_lines() == ['Auto: vision', 'target: Person', 'model: yolov8s BPU', 'Battery: 80.0%']
+    assert oled.status_lines() == ['Auto: vision', 'target: Person', 'model: yolov8s BPU', 'Battery: 80% 8.0V']
 
 
 def test_drafting_lines():
     oled = make_oled(head=FakeHead(mode=gc.MODE_AUTONOMOUS, sub_mode=gc.SUB_MODE_DRAFTING))
-    assert oled.status_lines() == ['Auto: drafting', 'wheels off', 'IP: 192.168.1.10', 'Battery: 80.0%']
+    assert oled.status_lines() == ['Auto: drafting', 'wheels off', 'IP: 192.168.1.10', 'Battery: 80% 8.0V']
 
 
 def test_every_line_fits_the_screen():
@@ -197,9 +200,20 @@ def test_ip_is_the_wifi_one_not_the_jetson_link():
     assert oled_module.local_ip() == 'no Wi-Fi'
 
 
-def test_battery_read_error():
+def test_battery_unknown_before_the_first_reading():
     oled = make_oled(body=FakeBody(voltage=None))
     assert oled.battery_line() == 'Battery: ?'
+
+
+def test_battery_read_error():
+    body = FakeBody()
+    body.battery = FailingBattery()
+    assert make_oled(body=body).battery_line() == 'Battery: ?'
+
+
+def test_full_battery_fits_the_screen():
+    line = make_oled(body=FakeBody(voltage=8.4)).battery_line()
+    assert line == 'Battery: 100% 8.4V' and len(line) <= oled_module.MAX_CHARS
 
 
 # ----------------------------------------------------------------------------------------------------------
@@ -285,7 +299,7 @@ def test_no_screen_fitted_stops_the_thread_quietly():
 def test_close_blanks_the_screen_and_switches_it_off():
     oled = make_oled()
     assert oled.begin()
-    oled.show(['User: wheels', 'Battery: 80.0%'])
+    oled.show(['User: wheels', 'Battery: 80% 8.0V'])
     bus.log[:] = []
     oled.close()
     assert bus.log == [('image', False), 'display', ('command', DISPLAYOFF)]

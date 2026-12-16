@@ -7,7 +7,10 @@ import struct
 import warnings
 import threading
 
+import args
 import thread_health
+import global_constants as gc
+from robot_link.battery import BatteryGauge
 
 # frame constants of the motor board protocol; module-level so motion_frame() works without a RobotBody
 HEAD = 0xFF
@@ -167,6 +170,17 @@ class RobotBody(object):
         self._arm_ctrl_enable = True
 
         self._battery_voltage = 0
+        # the charge shown on the OLED and the touch panel: fed by every speed report (configs/battery.yaml)
+        battery_parameters = args.import_args(yaml_path=gc.CONFIG_FOLDER_PATH + 'battery.yaml')
+        self._moving_speed = battery_parameters['moving_speed']
+        self.battery = BatteryGauge(
+            cells=battery_parameters['cells'],
+            window=battery_parameters['window'],
+            settle_time=battery_parameters['settle_time'],
+            max_hold=battery_parameters['max_hold'],
+            percent_step=battery_parameters['percent_step'],
+            hysteresis=battery_parameters['hysteresis'],
+        )
 
         self._read_car_type = 0
 
@@ -204,6 +218,9 @@ class RobotBody(object):
             self._vy = int(struct.unpack('h', bytearray(ext_data[2:4]))[0]) / 1000.0
             self._vz = int(struct.unpack('h', bytearray(ext_data[4:6]))[0]) / 1000.0
             self._battery_voltage = struct.unpack('B', bytearray(ext_data[6:7]))[0]
+            # the voltage dips while the wheels turn (measured speeds, from the same report)
+            moving = max(abs(self._vx), abs(self._vy), abs(self._vz)) > self._moving_speed
+            self.battery.add(self._battery_voltage / 10.0, loaded=moving)
         # (MPU9250) the original gyroscope, accelerometer, magnetometer data
         elif ext_type == self.FUNC_REPORT_MPU_RAW:
             # Gyroscope sensor :±500dps=±500°/s ±32768 (gyro/32768*500)*PI/180(rad/s)=gyro/3754.9(rad/s)

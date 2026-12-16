@@ -20,7 +20,6 @@ from PIL import ImageFont
 import Adafruit_SSD1306 as SSD
 
 import args
-import utils
 import thread_health
 import global_constants as gc
 
@@ -124,10 +123,14 @@ class Oled:
         return [f'User: {sub_mode}', f'ROS2 VR: {ros2}', f'IP: {local_ip()}', self.battery_line()]
 
     def battery_line(self) -> str:
+        """Charge and voltage, smoothed by the battery gauge (robot_link/battery.py), e.g. 'Battery: 55% 7.7V'."""
         try:
-            return f'Battery: {utils.voltage_to_percent(self.robot_body.get_battery_voltage()):.1f}%'
+            voltage, percent = self.robot_body.battery.read()
         except Exception:
+            voltage = None
+        if voltage is None:
             return 'Battery: ?'
+        return f'Battery: {percent}% {voltage:.1f}V'
 
     # ------------------------------------------------------------------ the screen thread
 

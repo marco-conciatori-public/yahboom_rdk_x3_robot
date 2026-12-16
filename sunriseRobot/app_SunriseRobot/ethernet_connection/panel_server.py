@@ -362,6 +362,7 @@ class PanelServer:
         def item(sequence, position):
             return sequence[position] if sequence else None
 
+        battery_voltage, battery_percent = read(self.robot_body.battery.read) or (None, None)
         robot = {
             'mode': read(lambda: head.robot_mode),
             'sub_mode': read(lambda: head.robot_sub_mode),
@@ -371,7 +372,8 @@ class PanelServer:
             'vision_model': read(lambda: item(head.vision_model_list, head.vision_model_pos)),
             'vision_models': read(lambda: list(head.vision_model_list)),
             'speed_coefficient': read(lambda: round(head.speed_coefficient, 2)),
-            'battery_voltage': read(self.robot_body.get_battery_voltage),
+            'battery_voltage': None if battery_voltage is None else round(battery_voltage, 2),
+            'battery_percent': battery_percent,
             'connected_controllers': read(lambda: head.connected_controllers),
             'ros2_vr': read(lambda: head.ros2_vr_connection_status),
             'lidar_listener': read(lambda: head.lidar_listener_status),

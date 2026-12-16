@@ -67,10 +67,6 @@ RED = 'red'
 ORANGE = 'orange'
 GREEN = 'green'
 
-# Battery voltage
-MAX_VOLTAGE = 8.4  # 100% battery
-MIN_VOLTAGE = 6.6  # 0% battery
-
 # Controller states
 STATE_OK = 0
 STATE_NO_OPEN = 1
