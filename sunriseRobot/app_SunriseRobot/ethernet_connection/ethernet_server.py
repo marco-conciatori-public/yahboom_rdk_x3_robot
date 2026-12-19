@@ -23,39 +23,57 @@ class ConnectionHandler:
         self.verbose = verbose
         # commands to send to this client (RDK X3 -> Jetson direction), drained by sender()
         self.outgoing = queue.Queue()
+        self._close_lock = threading.Lock()
 
     def enqueue_command(self, name: str, args=None) -> None:
         """Queue a command to be sent to this client (RDK X3 -> Jetson direction)."""
         self.outgoing.put((name, args))
 
     def receiver(self):
-        """Receive JSON commands from the client and dispatch them via the FunctionCaller."""
-        while self.connection:
-            command = protocol.recv_command(self.connection)
-            if command is None:
-                # the client closed the connection (or framed an empty message)
-                self.close()
-                break
-            if self.on_command is not None:
-                self.on_command()
-            try:
-                self.function_caller.call_function(function_name=command['name'], kwargs=command['args'])
-            except Exception as e:
-                utils.print_exception(exception=e, message='Error when executing received function')
+        """Receive JSON commands from the client and dispatch them via the FunctionCaller. Whatever ends the loop
+        closes the connection, so the sender stops too and EthernetServer drops this handler."""
+        connection = self.connection
+        try:
+            while self.connection is not None:
+                command = protocol.recv_command(connection)
+                if command is None:
+                    break  # the client closed the connection (or framed an empty message)
+                if self.on_command is not None:
+                    self.on_command()
+                try:
+                    self.function_caller.call_function(function_name=command['name'], kwargs=command['args'])
+                except Exception as e:
+                    utils.print_exception(exception=e, message='Error when executing received function')
+        except OSError as e:
+            # ConnectionResetError: the client closed with data it had not read, which makes its kernel send a
+            # reset instead of a clean close. A one-shot client (connect, send, close) does it whenever the state
+            # queued on connect (draft_mode.py) reached it first. A disconnect, not an error.
+            if self.connection is not None and self.verbose >= 1:
+                print(f'Ethernet client {self.address}: connection lost ({type(e).__name__}: {e})')
+        except Exception as e:
+            # mostly a malformed message (not UTF-8, not JSON, not a JSON object): the stream cannot be trusted past it
+            utils.print_exception(exception=e, message=f'Ethernet client {self.address}: receiver error')
+        finally:
+            self.close()
 
     def sender(self):
         """Send queued commands to the client (RDK X3 -> Jetson direction)."""
-        while self.connection:
-            try:
-                name, command_args = self.outgoing.get(timeout=0.3)
-            except queue.Empty:
-                continue
-            try:
-                protocol.send_command(self.connection, name, command_args)
-            except Exception as e:
-                utils.print_exception(exception=e, message='Ethernet server sender error')
-                self.close()
-                break
+        connection = self.connection
+        try:
+            while self.connection is not None:
+                try:
+                    name, command_args = self.outgoing.get(timeout=0.3)
+                except queue.Empty:
+                    continue
+                protocol.send_command(connection, name, command_args)
+        except OSError as e:
+            # the client went away, or the receiver closed the connection while a command was being sent
+            if self.connection is not None and self.verbose >= 1:
+                print(f'Ethernet client {self.address}: send failed ({type(e).__name__}: {e})')
+        except Exception as e:
+            utils.print_exception(exception=e, message='Ethernet server sender error')
+        finally:
+            self.close()
 
     def start(self):
         # Start the receiver and sender threads (the channel is full-duplex on one socket)
@@ -73,11 +91,22 @@ class ConnectionHandler:
             print(f'Sender thread started: "{sender_thread.name}"')
 
     def close(self) -> None:
-        if self.connection:
-            self.connection.close()
-            self.connection = None
-            if self.verbose >= 1:
-                print("Connection closed.")
+        """Idempotent, and safe from both threads at once. shutdown() before close(): on Linux, close() alone does
+        not wake the other thread out of a blocking recv()."""
+        with self._close_lock:
+            connection, self.connection = self.connection, None
+        if connection is None:
+            return
+        try:
+            connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass  # already reset by the peer
+        try:
+            connection.close()
+        except OSError:
+            pass
+        if self.verbose >= 1:
+            print(f'Ethernet client {self.address}: connection closed.')
 
 
 class EthernetServer:
