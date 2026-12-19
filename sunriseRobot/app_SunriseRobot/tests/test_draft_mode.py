@@ -100,7 +100,7 @@ def make_head(log: list, headlight_on: bool = False):
     return head
 
 
-POSE = [91, 15, 28, 83, 90]
+POSE = [91, 70, 64, 0, 91]
 
 
 def make_draft_mode(head, server, arm, **kwargs):

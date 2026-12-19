@@ -14,5 +14,11 @@ verbose: 1
 # repo helps), never the other way round.
 # To record it again: in an arm sub-mode, aim the arm (the HUD on the touch panel shows the arm camera), hold a memory
 # slot button to store it, and copy the angles the log prints ("Arm position stored in slot_N: [...]") here.
-# Recorded 2026-12-13 by Marco on the robot.
-pose: [91, 15, 28, 83, 90]
+# For the robot standing on the table itself, at its edge, with no box under it (2026-12-19, mtg_cube_draft
+# DESIGN.md section 4): the upper arm leaning 20 degrees forward, the forearm rising, the wrist bent fully down, the
+# camera 34 cm above the mat and 46 degrees below horizontal. Of the poses tried on the robot it leaves the mat the
+# most room in the frame, so parking it off by 6 to 8 cm sideways or 8 cm closer still frames the whole mat, and it
+# read a full pack in 3.2 s, against 8 to 12 s from the flatter view of Marco's own [91, 104, 0, 32, 91]. Any
+# better view needs a joint past its limit: the wrist is already at its stop.
+# The 2026-12-13 pose, [91, 15, 28, 83, 90], was for the robot on a box.
+pose: [91, 70, 64, 0, 91]
