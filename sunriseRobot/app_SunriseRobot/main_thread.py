@@ -383,8 +383,9 @@ def task_vision_agent(**kwargs):
     thread_health.register()
     robot_head = kwargs['robot_head']
     try:
-        # first among the autonomous mode's sub-modes: entering the mode starts the tracking, as before the drafting
-        robot_head.add_sub_mode(mode=gc.MODE_AUTONOMOUS, sub_mode=gc.SUB_MODE_VISION, first=True)
+        # after the drafting among the autonomous mode's sub-modes, whichever of the two registers first
+        # (draft_mode.py puts the drafting first)
+        robot_head.add_sub_mode(mode=gc.MODE_AUTONOMOUS, sub_mode=gc.SUB_MODE_VISION)
         from vision.vision_agent import VisionAgent
         vision_agent = VisionAgent(**kwargs)
         while True:

@@ -17,11 +17,11 @@ MODE_AUTONOMOUS = 'autonomous'
 SUB_MODE_WHEELS = 'wheels'
 SUB_MODE_ARM_FK = 'arm_fk'
 SUB_MODE_ARM_IK = 'arm_ik'
-# the autonomous mode's two, in this order: the vision tracking (vision/vision_agent.py) first, so entering the
-# autonomous mode does what it did before the drafting came; then the card drafting (draft_mode.py, the recognition
-# runs on the Jetson), motors off
-SUB_MODE_VISION = 'vision'
+# the autonomous mode's two, in this order: the card drafting (draft_mode.py, the recognition runs on the Jetson),
+# motors off, first, so entering the autonomous mode never passes through the tracking on the way to it; then the
+# vision tracking (vision/vision_agent.py)
 SUB_MODE_DRAFTING = 'drafting'
+SUB_MODE_VISION = 'vision'
 
 # beep durations
 SHORT_BEEP = 50  # milliseconds

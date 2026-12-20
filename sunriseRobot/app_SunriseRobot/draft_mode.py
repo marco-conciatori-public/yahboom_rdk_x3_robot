@@ -37,7 +37,9 @@ class DraftMode:
         self.ethernet_server = ethernet_server
         # the drafting switched the headlight on, so leaving it switches it off; one already on stays on
         self._owns_headlight = False
-        robot_head.add_sub_mode(mode=gc.MODE_AUTONOMOUS, sub_mode=gc.SUB_MODE_DRAFTING)
+        # first among the autonomous mode's sub-modes: entering the mode enters the drafting, so the way to it never
+        # passes through the vision tracking, which could drive the wheels with the robot on the table by the mat
+        robot_head.add_sub_mode(mode=gc.MODE_AUTONOMOUS, sub_mode=gc.SUB_MODE_DRAFTING, first=True)
         robot_head.add_sub_mode_callback(gc.SUB_MODE_DRAFTING, self.enter, start=True)
         robot_head.add_sub_mode_callback(gc.SUB_MODE_DRAFTING, self.leave, start=False)
         if ethernet_server is not None:

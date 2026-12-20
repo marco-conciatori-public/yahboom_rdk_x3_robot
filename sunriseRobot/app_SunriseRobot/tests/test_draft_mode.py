@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # coding=utf-8
 """
-The autonomous mode's two sub-modes, the vision tracking and the card drafting (draft_mode.py): the order they come
+The autonomous mode's two sub-modes, the card drafting (draft_mode.py) and the vision tracking: the order they come
 in, what entering and leaving the drafting does (wheels, arm, headlight, the Jetson told), the state a newly
 connected Jetson gets, and a sub-mode going away when its subsystem fails.
 
@@ -114,13 +114,17 @@ def make_draft_mode(head, server, arm, **kwargs):
         gc.CONFIG_FOLDER_PATH = robot_config_folder
 
 
-def make_robot(headlight_on: bool = False, with_arm: bool = True, **kwargs):
-    """A head with both autonomous sub-modes, the drafting registered first: the vision still comes first."""
+def make_robot(headlight_on: bool = False, with_arm: bool = True, vision_first: bool = True, **kwargs):
+    """A head with both autonomous sub-modes. The vision registers first, as it usually does in main_thread.py (its
+    thread starts before the drafting is made), unless vision_first is False: the drafting comes first either way."""
     log = []
     head = make_head(log, headlight_on=headlight_on)
     server = FakeEthernetServer(log)
+    if vision_first:
+        head.add_sub_mode(mode=gc.MODE_AUTONOMOUS, sub_mode=gc.SUB_MODE_VISION)
     draft = make_draft_mode(head, server, arm=Logger(log, 'arm') if with_arm else None, **kwargs)
-    head.add_sub_mode(mode=gc.MODE_AUTONOMOUS, sub_mode=gc.SUB_MODE_VISION, first=True)
+    if not vision_first:
+        head.add_sub_mode(mode=gc.MODE_AUTONOMOUS, sub_mode=gc.SUB_MODE_VISION)
     return head, draft, server, log
 
 
@@ -135,20 +139,22 @@ def test_the_names_agree_with_the_touch_panel():
     assert gc.SUB_MODE_DRAFTING == panel.SUB_MODE_DRAFTING
 
 
-def test_entering_the_autonomous_mode_starts_the_vision_whatever_registered_first():
-    head, draft, server, log = make_robot()
-    assert head.robot_mode_list == [gc.MODE_USER_CONTROLLED, gc.MODE_AUTONOMOUS]
-    assert head.robot_sub_mode_dict[gc.MODE_AUTONOMOUS] == [gc.SUB_MODE_VISION, gc.SUB_MODE_DRAFTING]
-    head.next_mode()
-    assert (head.robot_mode, head.robot_sub_mode) == (gc.MODE_AUTONOMOUS, gc.SUB_MODE_VISION)
-    assert not draft.active() and server.sent == []
+def test_entering_the_autonomous_mode_enters_the_drafting_whatever_registered_first():
+    for vision_first in (True, False):
+        head, draft, server, log = make_robot(vision_first=vision_first)
+        assert head.robot_mode_list == [gc.MODE_USER_CONTROLLED, gc.MODE_AUTONOMOUS]
+        assert head.robot_sub_mode_dict[gc.MODE_AUTONOMOUS] == [gc.SUB_MODE_DRAFTING, gc.SUB_MODE_VISION]
+        head.next_mode()
+        assert (head.robot_mode, head.robot_sub_mode) == (gc.MODE_AUTONOMOUS, gc.SUB_MODE_DRAFTING)
+        assert draft.active()
+        head.next_sub_mode()
+        assert (head.robot_mode, head.robot_sub_mode) == (gc.MODE_AUTONOMOUS, gc.SUB_MODE_VISION)
+        assert not draft.active()
 
 
 def test_entering_the_drafting_stops_the_wheels_lights_the_mat_and_tells_the_jetson():
     head, draft, server, log = make_robot()
     head.next_mode()
-    del log[:]
-    head.next_sub_mode()
     assert draft.active()
     assert calls(log, 'body.set_car_motion') == [('body.set_car_motion', (), {'v_x': 0, 'v_y': 0, 'v_z': 0})]
     assert (head.speed_x, head.speed_y, head.speed_z) == (0, 0, 0)
@@ -164,8 +170,6 @@ def test_the_shipped_config_has_a_pose_for_the_arm():
 def test_entering_the_drafting_poses_the_arm_before_the_jetson_opens_the_camera():
     head, draft, server, log = make_robot(pose=POSE)
     head.next_mode()
-    del log[:]
-    head.next_sub_mode()
     names = [name for name, args, kwargs in log]
     assert calls(log, 'arm.') == [('arm.hold_pose', (POSE,), {})]
     assert names.index('arm.hold_pose') < names.index('jetson.' + drafting.CMD_SET_DRAFT_MODE)
@@ -174,9 +178,8 @@ def test_entering_the_drafting_poses_the_arm_before_the_jetson_opens_the_camera(
 def test_leaving_the_drafting_folds_the_arm():
     head, draft, server, log = make_robot(pose=POSE)
     head.next_mode()
-    head.next_sub_mode()
     del log[:]
-    head.next_sub_mode()  # back to the vision, where the arm is folded as everywhere outside the arm sub-modes
+    head.next_sub_mode()  # on to the vision, where the arm is folded as everywhere outside the arm sub-modes
     assert calls(log, 'arm.') == [('arm.fold', (), {})]
 
 
@@ -184,7 +187,6 @@ def test_without_a_pose_or_an_arm_the_arm_is_left_alone():
     for kwargs in ({'pose': None}, {'with_arm': False}):
         head, draft, server, log = make_robot(**kwargs)
         head.next_mode()
-        head.next_sub_mode()
         assert draft.active() and calls(log, 'arm.hold_pose') == []
         assert server.sent == [(drafting.CMD_SET_DRAFT_MODE, {'active': True})]
 
@@ -201,14 +203,12 @@ def test_a_pose_that_is_not_five_angles_is_refused():
 def test_leaving_the_drafting_turns_off_only_the_headlight_it_turned_on():
     head, draft, server, log = make_robot()
     head.next_mode()
-    head.next_sub_mode()
     head.next_mode()  # back to the user-controlled mode
     assert not draft.active() and not head.headlight.is_on
     assert server.sent[-1] == (drafting.CMD_SET_DRAFT_MODE, {'active': False})
 
     head, draft, server, log = make_robot(headlight_on=True)
     head.next_mode()
-    head.next_sub_mode()
     head.next_sub_mode()  # to the vision: the light was on before the drafting, it stays on
     assert head.headlight.is_on
     assert calls(log, 'headlight.') == []
@@ -222,7 +222,6 @@ def test_a_jetson_that_connects_hears_the_state_first():
     connection = FakeConnection()
     tell(connection)
     head.next_mode()
-    head.next_sub_mode()
     tell(connection)
     assert connection.queued == [(drafting.CMD_SET_DRAFT_MODE, {'active': False}),
                                  (drafting.CMD_SET_DRAFT_MODE, {'active': True})]
@@ -231,7 +230,6 @@ def test_a_jetson_that_connects_hears_the_state_first():
 def test_the_vision_returning_the_robot_does_not_end_a_draft():
     head, draft, server, log = make_robot()
     head.next_mode()
-    head.next_sub_mode()
     # what the vision agent does on reaching its target, if a step was still running when the user switched
     assert not head.set_mode(gc.MODE_USER_CONTROLLED, only_from=gc.MODE_AUTONOMOUS,
                              only_from_sub_mode=gc.SUB_MODE_VISION, beep=None)
@@ -240,7 +238,8 @@ def test_the_vision_returning_the_robot_does_not_end_a_draft():
 
 def test_a_failed_vision_agent_leaves_the_drafting_available():
     head, draft, server, log = make_robot()
-    head.next_mode()  # in the vision sub-mode when its agent fails
+    head.next_mode()
+    head.next_sub_mode()  # in the vision sub-mode when its agent fails
     head.remove_sub_mode(mode=gc.MODE_AUTONOMOUS, sub_mode=gc.SUB_MODE_VISION)
     assert (head.robot_mode, head.robot_sub_mode) == (gc.MODE_USER_CONTROLLED, gc.SUB_MODE_WHEELS)
     assert head.robot_sub_mode_dict[gc.MODE_AUTONOMOUS] == [gc.SUB_MODE_DRAFTING]
