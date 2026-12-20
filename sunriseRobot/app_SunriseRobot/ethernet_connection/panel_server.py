@@ -194,6 +194,7 @@ class PanelServer:
             panel.CMD_TOGGLE_HOTSPOT: robot_head.toggle_hotspot,
             panel.CMD_TOGGLE_ROS2: robot_head.toggle_ros2_vr_connection,
             panel.CMD_DRAFT_LOOK: self._draft_look,
+            panel.CMD_DRAFT_NEW: self._draft_new,
         }
         missing = set(panel.COMMANDS) - set(self._handlers) - {panel.CMD_STOP}
         assert not missing, f'panel commands without a handler: {sorted(missing)}'
@@ -337,13 +338,22 @@ class PanelServer:
 
     def _draft_look(self) -> None:
         """The panel's "look and choose", for the Jetson, which captures the mat and recognises the cards
-        (robot_link.drafting). Refused here rather than there, so the panel's command result says why nothing
-        happens."""
+        (robot_link.drafting)."""
+        self._to_drafting(drafting.CMD_DRAFT_LOOK)
+
+    def _draft_new(self) -> None:
+        """The panel's "new draft", for the Jetson, which keeps the draft: its pool emptied, the next look pack 1,
+        pick 1 (robot_link.drafting)."""
+        self._to_drafting(drafting.CMD_DRAFT_NEW)
+
+    def _to_drafting(self, name: str) -> None:
+        """A drafting command forwarded to the Jetson. Refused here rather than there, so the panel's command result
+        says why nothing happens."""
         if self.robot_head.robot_sub_mode != gc.SUB_MODE_DRAFTING:
             raise RuntimeError('not in the drafting sub-mode')
         if not self._jetson_command_link():
             raise RuntimeError('the Jetson is not connected')
-        self.ethernet_server.send_command(drafting.CMD_DRAFT_LOOK)
+        self.ethernet_server.send_command(name)
 
     # ------------------------------------------------------------------ status
 

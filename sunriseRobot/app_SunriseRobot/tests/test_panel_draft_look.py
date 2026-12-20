@@ -1,5 +1,6 @@
 """
-Tests for the panel's "look and choose" (ethernet_connection/panel_server.py), the card drafting's trigger.
+Tests for the panel's "look and choose" (ethernet_connection/panel_server.py), the card drafting's trigger, and its
+"new draft", which goes the same way.
 
 The panel server refuses to start when a command of robot_link.panel.COMMANDS has no handler, so a command added
 there for the drafting has to come with its handler here: these build a real PanelServer from the repo's config to
@@ -63,9 +64,9 @@ def make_server(sub_mode, connected=True):
     return server, ethernet_server
 
 
-def refusal(server) -> str:
+def refusal(server, command=panel.CMD_DRAFT_LOOK) -> str:
     try:
-        server._handlers[panel.CMD_DRAFT_LOOK]()
+        server._handlers[command]()
     except RuntimeError as error:
         return str(error)
     return ''
@@ -92,6 +93,17 @@ def test_a_look_outside_the_drafting_sub_mode_is_refused():
 def test_a_look_without_the_jetson_is_refused():
     server, ethernet_server = make_server(sub_mode=gc.SUB_MODE_DRAFTING, connected=False)
     assert refusal(server) == 'the Jetson is not connected'
+    assert ethernet_server.sent == []
+
+
+def test_a_new_draft_goes_to_the_jetson_and_is_refused_as_a_look_is():
+    server, ethernet_server = make_server(sub_mode=gc.SUB_MODE_DRAFTING)
+    assert refusal(server, panel.CMD_DRAFT_NEW) == ''
+    assert ethernet_server.sent == [(drafting.CMD_DRAFT_NEW, None)]
+    server, ethernet_server = make_server(sub_mode=gc.SUB_MODE_WHEELS)
+    assert refusal(server, panel.CMD_DRAFT_NEW) == 'not in the drafting sub-mode'
+    server, ethernet_server = make_server(sub_mode=gc.SUB_MODE_DRAFTING, connected=False)
+    assert refusal(server, panel.CMD_DRAFT_NEW) == 'the Jetson is not connected'
     assert ethernet_server.sent == []
 
 
