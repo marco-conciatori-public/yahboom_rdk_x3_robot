@@ -195,6 +195,8 @@ class PanelServer:
             panel.CMD_TOGGLE_ROS2: robot_head.toggle_ros2_vr_connection,
             panel.CMD_DRAFT_LOOK: self._draft_look,
             panel.CMD_DRAFT_NEW: self._draft_new,
+            panel.CMD_DRAFT_MORE_PLAYERS: lambda: self._to_drafting(drafting.CMD_DRAFT_PLAYERS, {'change': 1}),
+            panel.CMD_DRAFT_FEWER_PLAYERS: lambda: self._to_drafting(drafting.CMD_DRAFT_PLAYERS, {'change': -1}),
         }
         missing = set(panel.COMMANDS) - set(self._handlers) - {panel.CMD_STOP}
         assert not missing, f'panel commands without a handler: {sorted(missing)}'
@@ -346,14 +348,14 @@ class PanelServer:
         pick 1 (robot_link.drafting)."""
         self._to_drafting(drafting.CMD_DRAFT_NEW)
 
-    def _to_drafting(self, name: str) -> None:
+    def _to_drafting(self, name: str, command_args=None) -> None:
         """A drafting command forwarded to the Jetson. Refused here rather than there, so the panel's command result
         says why nothing happens."""
         if self.robot_head.robot_sub_mode != gc.SUB_MODE_DRAFTING:
             raise RuntimeError('not in the drafting sub-mode')
         if not self._jetson_command_link():
             raise RuntimeError('the Jetson is not connected')
-        self.ethernet_server.send_command(name)
+        self.ethernet_server.send_command(name, command_args)
 
     # ------------------------------------------------------------------ status
 

@@ -107,6 +107,16 @@ def test_a_new_draft_goes_to_the_jetson_and_is_refused_as_a_look_is():
     assert ethernet_server.sent == []
 
 
+def test_the_players_go_to_the_jetson_as_one_change_and_are_refused_as_a_look_is():
+    for command, change in ((panel.CMD_DRAFT_MORE_PLAYERS, 1), (panel.CMD_DRAFT_FEWER_PLAYERS, -1)):
+        server, ethernet_server = make_server(sub_mode=gc.SUB_MODE_DRAFTING)
+        assert refusal(server, command) == ''
+        assert ethernet_server.sent == [(drafting.CMD_DRAFT_PLAYERS, {'change': change})]
+        server, ethernet_server = make_server(sub_mode=gc.SUB_MODE_WHEELS)
+        assert refusal(server, command) == 'not in the drafting sub-mode'
+        assert ethernet_server.sent == []
+
+
 if __name__ == '__main__':
     tests = [value for name, value in sorted(globals().items()) if name.startswith('test_')]
     failures = 0
