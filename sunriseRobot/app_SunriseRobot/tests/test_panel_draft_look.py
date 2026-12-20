@@ -107,6 +107,17 @@ def test_a_new_draft_goes_to_the_jetson_and_is_refused_as_a_look_is():
     assert ethernet_server.sent == []
 
 
+def test_an_undo_goes_to_the_jetson_and_is_refused_as_a_look_is():
+    server, ethernet_server = make_server(sub_mode=gc.SUB_MODE_DRAFTING)
+    assert refusal(server, panel.CMD_DRAFT_UNDO) == ''
+    assert ethernet_server.sent == [(drafting.CMD_DRAFT_UNDO, None)]
+    server, ethernet_server = make_server(sub_mode=gc.SUB_MODE_WHEELS)
+    assert refusal(server, panel.CMD_DRAFT_UNDO) == 'not in the drafting sub-mode'
+    server, ethernet_server = make_server(sub_mode=gc.SUB_MODE_DRAFTING, connected=False)
+    assert refusal(server, panel.CMD_DRAFT_UNDO) == 'the Jetson is not connected'
+    assert ethernet_server.sent == []
+
+
 def test_the_players_go_to_the_jetson_as_one_change_and_are_refused_as_a_look_is():
     for command, change in ((panel.CMD_DRAFT_MORE_PLAYERS, 1), (panel.CMD_DRAFT_FEWER_PLAYERS, -1)):
         server, ethernet_server = make_server(sub_mode=gc.SUB_MODE_DRAFTING)

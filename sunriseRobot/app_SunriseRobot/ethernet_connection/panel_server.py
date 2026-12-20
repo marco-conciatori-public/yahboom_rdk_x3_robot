@@ -195,6 +195,7 @@ class PanelServer:
             panel.CMD_TOGGLE_ROS2: robot_head.toggle_ros2_vr_connection,
             panel.CMD_DRAFT_LOOK: self._draft_look,
             panel.CMD_DRAFT_NEW: self._draft_new,
+            panel.CMD_DRAFT_UNDO: lambda: self._to_drafting(drafting.CMD_DRAFT_UNDO),
             panel.CMD_DRAFT_MORE_PLAYERS: lambda: self._to_drafting(drafting.CMD_DRAFT_PLAYERS, {'change': 1}),
             panel.CMD_DRAFT_FEWER_PLAYERS: lambda: self._to_drafting(drafting.CMD_DRAFT_PLAYERS, {'change': -1}),
         }
