@@ -5,14 +5,18 @@ A small separate service (robot_supervisor.service) that knows nothing about the
 when the main app has crashed or hangs: it reports system stats and runs the recovery actions (restart the main
 app, show its log, reboot, shut down). It imports nothing from the main app, only robot_link (and psutil).
 
+It also runs the RDK X3's half of the panel's Wi-Fi page (robot_link/wifi.py): the network it is on (in the
+status), a scan, joining a new network. Those take seconds, up to a minute, so each runs on a thread of its own and
+its result goes out when it is done; one at a time.
+
 It also owns the shutdown of the whole robot, so it works with the main app down: asked by the panel or by the
 two buttons on the robot's body held together (see ShutdownButtons), power_off() tells every connected client
 (MSG_POWER_OFF: the Jetson programs power the Jetson off) and then powers the RDK X3 off. On the way down the main
 app folds the arm and beeps (main_thread.py, power-off cleanup).
 
 The panel connects here over the wired link. Per connection a sender thread pushes a system status every
-status_interval seconds (also the heartbeat) and the command results; a receiver thread reads commands. Every
-command is quick (systemctl --no-block, journalctl), so they run right on the receiver thread.
+status_interval seconds (also the heartbeat) and the command results; a receiver thread reads commands. The
+others are quick (systemctl --no-block, journalctl), so they run right on the receiver thread.
 Message layout: robot_link/panel.py.
 
 Bound only to the wired link address, never to wlan0 / hotspot / tailscale: it can reboot the robot.
@@ -37,6 +41,7 @@ sys.path.insert(0, str(APP_FOLDER))
 from robot_link import panel  # noqa: E402
 from robot_link import protocol  # noqa: E402
 from robot_link import config  # noqa: E402
+from robot_link import wifi  # noqa: E402
 from robot_link.common import print_exception, root_disk_errors  # noqa: E402
 
 CONFIG_PATH = APP_FOLDER / 'configs' / 'supervisor.yaml'
@@ -78,6 +83,10 @@ class SystemReader:
         self.tailscale_interval = parameters['tailscale_interval']
         self._tailscale = None
         self._tailscale_read_at = None
+        self.wifi_interface = parameters['wifi_interface']
+        self.wifi_interval = parameters['wifi_status_interval']
+        self._wifi = None
+        self._wifi_read_at = None
         self._main_app_process = None
         # the first cpu_percent() call always returns 0.0: prime it so the first status is already meaningful
         psutil.cpu_percent(interval=None)
@@ -104,6 +113,7 @@ class SystemReader:
             'tailscale': read(self._tailscale_status),
             'main_app': read(self._main_app),
             'fan': read(lambda: {'state': self._unit_properties(self.fan_unit, ['ActiveState'])['ActiveState']}),
+            'wifi': read(self._wifi_status),
         }
 
     @staticmethod
@@ -149,6 +159,21 @@ class SystemReader:
             except Exception:
                 self._tailscale = None
         return self._tailscale
+
+    def _wifi_status(self) -> dict:
+        # a few nmcli calls: every wifi_interval seconds, not every status
+        now = time.monotonic()
+        if self._wifi_read_at is None or now - self._wifi_read_at >= self.wifi_interval:
+            self._wifi_read_at = now
+            try:
+                self._wifi = wifi.status(self.wifi_interface)
+            except Exception:
+                self._wifi = None
+        return self._wifi
+
+    def refresh_wifi(self) -> None:
+        """Read the Wi-Fi again for the next status (a join just changed it)."""
+        self._wifi_read_at = None
 
     @staticmethod
     def _unit_properties(unit: str, properties: list) -> dict:
@@ -276,16 +301,22 @@ class Supervisor:
             'release_tolerance': parameters['shutdown_button_release_tolerance'],
         }
         self.buttons_enabled = config.import_args(yaml_path=str(BUTTONS_CONFIG_PATH))['enabled']
+        self.wifi_interface = parameters['wifi_interface']
         self.reader = SystemReader(parameters)
         self.connections = []
         self._power_off_lock = threading.Lock()
         self._powering_off = False
+        self._wifi_lock = threading.Lock()  # one Wi-Fi command at a time
         self._handlers = {
             panel.SUP_CMD_RESTART_MAIN_APP: self._restart_main_app,
             panel.SUP_CMD_GET_LOG: self._get_log,
             panel.SUP_CMD_REBOOT: self._reboot,
             panel.SUP_CMD_SHUTDOWN: self._shutdown,
+            panel.SUP_CMD_WIFI_SCAN: self._wifi_scan,
+            panel.SUP_CMD_WIFI_CONNECT: self._wifi_connect,
         }
+        # slow: each on a thread of its own, so the connection still takes commands meanwhile
+        self._background = {panel.SUP_CMD_WIFI_SCAN, panel.SUP_CMD_WIFI_CONNECT}
         missing = set(panel.SUPERVISOR_COMMANDS) - set(self._handlers)
         assert not missing, f'supervisor commands without a handler: {sorted(missing)}'
 
@@ -344,10 +375,21 @@ class Supervisor:
             connection.post_result(command_id=command_id, command=name, ok=False, error='unknown command')
             return
         if self.verbose >= 1:
-            print(f'Supervisor command: {name}')
+            print(f'Supervisor command: {name}')  # never its arguments: a Wi-Fi password is one
+        if name in self._background:
+            threading.Thread(target=self._run_command, args=(connection, command_id, name, handler, command_args),
+                             name=f'supervisor_{name}', daemon=True).start()
+            return
+        self._run_command(connection, command_id, name, handler, command_args)
+
+    def _run_command(self, connection: Connection, command_id, name: str, handler, command_args: dict) -> None:
         try:
             data = handler(command_args)
             connection.post_result(command_id=command_id, command=name, ok=True, data=data)
+        except wifi.WifiError as e:
+            # an expected outcome (a wrong password, a network out of reach): its reason is the whole message
+            print(f'Supervisor command "{name}": {e}')
+            connection.post_result(command_id=command_id, command=name, ok=False, error=str(e))
         except Exception as e:
             print_exception(exception=e, message=f'Supervisor command "{name}" failed')
             connection.post_result(command_id=command_id, command=name, ok=False, error=f'{type(e).__name__}: {e}')
@@ -387,6 +429,37 @@ class Supervisor:
         self._check_confirmed(command_args)
         self.power_off(reason=panel.POWER_OFF_REASON_PANEL)
         return None
+
+    def _wifi_job(self, run):
+        if not self._wifi_lock.acquire(blocking=False):
+            raise wifi.WifiError('busy with another Wi-Fi action')
+        try:
+            return run()
+        finally:
+            self._wifi_lock.release()
+
+    def _wifi_scan(self, command_args: dict) -> dict:
+        return {'networks': self._wifi_job(lambda: wifi.scan(self.wifi_interface))}
+
+    def _wifi_connect(self, command_args: dict) -> dict:
+        ssid, password = command_args.get('ssid'), command_args.get('password', '')
+        security, hidden = command_args.get('security'), command_args.get('hidden', False)
+        if security is not None and not isinstance(security, str):
+            raise wifi.WifiError('"security" must be a string or null')
+        if not isinstance(hidden, bool):
+            raise wifi.WifiError('"hidden" must be true or false')
+
+        def join():
+            try:
+                return wifi.connect(ssid, password, self.wifi_interface, security=security, hidden=hidden)
+            finally:
+                self.reader.refresh_wifi()
+
+        if self.verbose >= 1:
+            print(f'Joining the Wi-Fi network "{ssid}"')
+        status = self._wifi_job(join)
+        print(f'Joined the Wi-Fi network "{ssid}": {status.get("ip")}')
+        return {'status': status}
 
     def power_off(self, reason: str) -> None:
         """Shut the whole robot down: tell every client (the Jetson programs power the Jetson off on MSG_POWER_OFF),

@@ -1,6 +1,7 @@
 """
 Tests for the supervisor's shutdown of the whole robot (supervisor/supervisor.py): the button gesture (both body
-buttons held together) and power_off(), which tells the clients (the Jetson follows) before powering off.
+buttons held together) and power_off(), which tells the clients (the Jetson follows) before powering off. And its
+Wi-Fi commands: slow, so they must not block the connection, nor ever print the password.
 
 Wrong, these fail at the worst moment: the robot does not shut down when asked, shuts down on a short press, or the
 RDK X3 goes down without telling the Jetson, whose SD card then loses power mid-write.
@@ -12,6 +13,8 @@ or run this file directly (IDE Run button); it works from any working directory.
 
 import os
 import sys
+import time
+import threading
 from pathlib import Path
 
 APP_FOLDER = Path(__file__).resolve().parents[1]
@@ -212,6 +215,74 @@ def test_reboot_does_not_tell_the_jetson(monkeypatch):
     sup.handle_command(connection=connection, name=panel.SUP_CMD_REBOOT, command_args={'id': 1, 'confirm': True})
     assert commands == [['systemctl', 'reboot']]
     assert [name for name, _ in connection.posted] == [panel.MSG_COMMAND_RESULT]
+
+
+# ----------------------------------------------------------------------------------------------------------
+# Wi-Fi (the panel's Wi-Fi page)
+# ----------------------------------------------------------------------------------------------------------
+
+def _wait_for_result(connection, timeout=3.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        results = [message for name, message in connection.posted if name == panel.MSG_COMMAND_RESULT]
+        if results:
+            return results[-1]
+        time.sleep(0.01)
+    raise AssertionError('no command result')
+
+
+def test_wifi_connect_runs_in_the_background_and_never_prints_the_password(monkeypatch, capsys):
+    sup, _ = _supervisor(monkeypatch)
+    sup.verbose = 1
+    release = threading.Event()
+    joined = []
+
+    def connect(ssid, password, interface, security=None, hidden=False):
+        release.wait(3.0)
+        joined.append((ssid, password, interface, security, hidden))
+        return {'state': 'connected', 'ssid': ssid, 'ip': '192.168.1.20'}
+
+    monkeypatch.setattr(supervisor.wifi, 'connect', connect)
+    connection = FakeConnection()
+    sup.handle_command(connection=connection, name=panel.SUP_CMD_WIFI_CONNECT,
+                       command_args={'id': 7, 'ssid': 'Home', 'password': 's3cret pass', 'security': 'WPA2'})
+    # the receiver is free at once: a second Wi-Fi command meanwhile is refused as busy, not queued behind it
+    assert connection.posted == []
+    sup.handle_command(connection=connection, name=panel.SUP_CMD_WIFI_SCAN, command_args={'id': 8})
+    busy = _wait_for_result(connection)
+    assert busy['id'] == 8 and busy['ok'] is False and 'busy' in busy['error']
+    release.set()
+    end = time.monotonic() + 3.0
+    while len(connection.posted) < 2 and time.monotonic() < end:
+        time.sleep(0.01)
+    result = connection.posted[-1][1]
+    assert result['id'] == 7 and result['ok'] is True and result['data']['status']['ip'] == '192.168.1.20'
+    assert joined == [('Home', 's3cret pass', 'wlan0', 'WPA2', False)]
+    assert 's3cret' not in capsys.readouterr().out
+
+
+def test_a_failed_wifi_connect_says_why_in_plain_words(monkeypatch):
+    sup, _ = _supervisor(monkeypatch)
+
+    def connect(*args, **kwargs):
+        raise supervisor.wifi.WifiError('wrong password')
+
+    monkeypatch.setattr(supervisor.wifi, 'connect', connect)
+    connection = FakeConnection()
+    sup.handle_command(connection=connection, name=panel.SUP_CMD_WIFI_CONNECT,
+                       command_args={'id': 1, 'ssid': 'Home', 'password': 'bad password'})
+    result = _wait_for_result(connection)
+    assert result['ok'] is False and result['error'] == 'wrong password'
+
+
+def test_wifi_scan_returns_the_networks(monkeypatch):
+    sup, _ = _supervisor(monkeypatch)
+    networks = [{'ssid': 'Home', 'signal': 70, 'security': 'WPA2', 'in_use': True}]
+    monkeypatch.setattr(supervisor.wifi, 'scan', lambda interface: networks)
+    connection = FakeConnection()
+    sup.handle_command(connection=connection, name=panel.SUP_CMD_WIFI_SCAN, command_args={'id': 3})
+    result = _wait_for_result(connection)
+    assert result['ok'] is True and result['data'] == {'networks': networks}
 
 
 if __name__ == '__main__':

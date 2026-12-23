@@ -21,6 +21,11 @@ thermal_zone_path: '/sys/class/thermal/thermal_zone0/temp'
 # `tailscale status` is slow-ish, so it is read at most this often (seconds)
 tailscale_interval: 15
 
+# The RDK X3's Wi-Fi, for the panel's Wi-Fi page (robot_link/wifi.py, through NetworkManager): the interface, and
+# how often (seconds) the network it is on is read for the status (a few nmcli calls; read again right after a join)
+wifi_interface: 'wlan0'
+wifi_status_interval: 10
+
 # get_log: lines returned when the panel does not ask for a number, and the most it can ask for
 log_lines_default: 50
 log_lines_max: 500
