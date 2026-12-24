@@ -237,9 +237,9 @@ def test_wifi_connect_runs_in_the_background_and_never_prints_the_password(monke
     release = threading.Event()
     joined = []
 
-    def connect(ssid, password, interface, security=None, hidden=False):
+    def connect(ssid, password, interface, security=None, hidden=False, saved=False):
         release.wait(3.0)
-        joined.append((ssid, password, interface, security, hidden))
+        joined.append((ssid, password, interface, security, hidden, saved))
         return {'state': 'connected', 'ssid': ssid, 'ip': '192.168.1.20'}
 
     monkeypatch.setattr(supervisor.wifi, 'connect', connect)
@@ -257,8 +257,28 @@ def test_wifi_connect_runs_in_the_background_and_never_prints_the_password(monke
         time.sleep(0.01)
     result = connection.posted[-1][1]
     assert result['id'] == 7 and result['ok'] is True and result['data']['status']['ip'] == '192.168.1.20'
-    assert joined == [('Home', 's3cret pass', 'wlan0', 'WPA2', False)]
+    assert joined == [('Home', 's3cret pass', 'wlan0', 'WPA2', False, False)]
     assert 's3cret' not in capsys.readouterr().out
+
+
+def test_wifi_connect_with_the_saved_password(monkeypatch):
+    sup, _ = _supervisor(monkeypatch)
+    joined = []
+
+    def connect(ssid, password, interface, security=None, hidden=False, saved=False):
+        joined.append((ssid, saved))
+        return {'state': 'connected', 'ssid': ssid, 'ip': '192.168.1.20'}
+
+    monkeypatch.setattr(supervisor.wifi, 'connect', connect)
+    connection = FakeConnection()
+    sup.handle_command(connection=connection, name=panel.SUP_CMD_WIFI_CONNECT,
+                       command_args={'id': 2, 'ssid': 'Home', 'password': '', 'security': 'WPA2', 'saved': True})
+    assert _wait_for_result(connection)['ok'] is True and joined == [('Home', True)]
+    connection.posted.clear()
+    sup.handle_command(connection=connection, name=panel.SUP_CMD_WIFI_CONNECT,
+                       command_args={'id': 3, 'ssid': 'Home', 'saved': 'yes'})
+    result = _wait_for_result(connection)
+    assert result['id'] == 3 and result['ok'] is False and 'saved' in result['error']
 
 
 def test_a_failed_wifi_connect_says_why_in_plain_words(monkeypatch):

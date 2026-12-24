@@ -444,19 +444,23 @@ class Supervisor:
     def _wifi_connect(self, command_args: dict) -> dict:
         ssid, password = command_args.get('ssid'), command_args.get('password', '')
         security, hidden = command_args.get('security'), command_args.get('hidden', False)
+        saved = command_args.get('saved', False)
         if security is not None and not isinstance(security, str):
             raise wifi.WifiError('"security" must be a string or null')
         if not isinstance(hidden, bool):
             raise wifi.WifiError('"hidden" must be true or false')
+        if not isinstance(saved, bool):
+            raise wifi.WifiError('"saved" must be true or false')
 
         def join():
             try:
-                return wifi.connect(ssid, password, self.wifi_interface, security=security, hidden=hidden)
+                return wifi.connect(ssid, password, self.wifi_interface, security=security, hidden=hidden,
+                                    saved=saved)
             finally:
                 self.reader.refresh_wifi()
 
         if self.verbose >= 1:
-            print(f'Joining the Wi-Fi network "{ssid}"')
+            print(f'Joining the Wi-Fi network "{ssid}"' + (' with its saved password' if saved else ''))
         status = self._wifi_job(join)
         print(f'Joined the Wi-Fi network "{ssid}": {status.get("ip")}')
         return {'status': status}
