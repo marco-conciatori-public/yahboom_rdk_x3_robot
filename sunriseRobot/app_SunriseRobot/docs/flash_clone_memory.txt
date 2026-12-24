@@ -31,10 +31,16 @@ on Windows (no Linux needed)
             "C:\Users\Marco\AppData\Local\Programs\Python\Python313\python.exe" "C:\Users\Marco\GIT\yahboom_rdk_x3_robot\pc_tools\clone_sd_card.py"
         it writes the .img, a .sha256 and a .log, then reads the card again to verify it (~20 MB/s with the Realtek reader)
         Windows shows a drive letter for every partition of a Linux card and may offer to format them: always Cancel
-    write an image to a card: Win32DiskImager (run as administrator)
+    keep only a compressed copy (a 128 GB card image zips to a few GB; older images are .7z, newer ones .zip)
+        "C:\Program Files\7-Zip\7z.exe" a -tzip IMAGE_NAME.zip IMAGE_NAME.img
+        before deleting the .img, check that the zip unpacks to the same SHA-256 as the .sha256 file
+    write an image to a card: balenaEtcher (takes the .zip as it is) or Win32DiskImager (run as administrator, needs the .img)
 
 before cloning, to make the image compress well: fill the card's free space with zeros (on the running Jetson / RDK X3)
     sudo nohup sh -c 'dd if=/dev/zero of=/zero.fill bs=4M; sync; rm -f /zero.fill; sync' > /tmp/zerofill.log 2>&1 &
 
 Jetson card (since December 2026): the card holds the whole system, but the kernel, initrd, dtb and extlinux.conf that boot
-it are on the Jetson's eMMC. Copies are in F:\jetson_new_drive\boot_sdslot\ (README there); keep them with the card image.
+it are on the Jetson's eMMC. Copies are in F:\robot_system_images\jetson_boot_sdslot\ (README there); keep them with the card image.
+
+all the card images, the boot copies above and changelog.txt (what changed between images) are in F:\robot_system_images\
+(F:\jetson_new_drive was merged into it on 2026-12-24)
