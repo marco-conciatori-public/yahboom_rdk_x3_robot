@@ -20,13 +20,18 @@ from pathlib import Path
 APP_FOLDER = Path(__file__).resolve().parents[1]
 if str(APP_FOLDER) not in sys.path:
     sys.path.insert(0, str(APP_FOLDER))
+_fakes = []
 for _name in ('psutil', 'args', 'thread_health'):
     try:
         importlib.import_module(_name)
     except ImportError:
         sys.modules[_name] = types.ModuleType(_name)
+        _fakes.append(_name)
 
 from ethernet_connection import panel_server  # noqa: E402
+
+for _name in _fakes:  # left in place, they would reach the tests collected after this one
+    del sys.modules[_name]
 
 G = 9.8
 

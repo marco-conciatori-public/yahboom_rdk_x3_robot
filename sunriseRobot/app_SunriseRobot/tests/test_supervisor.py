@@ -6,7 +6,8 @@ Wi-Fi commands: slow, so they must not block the connection, nor ever print the 
 Wrong, these fail at the worst moment: the robot does not shut down when asked, shuts down on a short press, or the
 RDK X3 goes down without telling the Jetson, whose SD card then loses power mid-write.
 
-Needs psutil and yaml (as on the robot). Nothing is powered off: the command runner is replaced. Run it with
+Needs yaml. psutil, which only reads the system stats, becomes a stub where it is not installed (it is on the
+robot). Nothing is powered off: the command runner is replaced. Run it with
     python3 -m pytest tests/test_supervisor.py
 or run this file directly (IDE Run button); it works from any working directory.
 """
@@ -14,6 +15,7 @@ or run this file directly (IDE Run button); it works from any working directory.
 import os
 import sys
 import time
+import types
 import threading
 from pathlib import Path
 
@@ -21,8 +23,19 @@ APP_FOLDER = Path(__file__).resolve().parents[1]
 if str(APP_FOLDER) not in sys.path:
     sys.path.insert(0, str(APP_FOLDER))
 
+try:
+    import psutil  # noqa: F401
+    _psutil_missing = False
+except ImportError:
+    sys.modules['psutil'] = types.ModuleType('psutil')
+    sys.modules['psutil'].cpu_percent = lambda interval=None: 0.0
+    _psutil_missing = True
+
 from robot_link import panel  # noqa: E402
 from supervisor import supervisor  # noqa: E402
+
+if _psutil_missing:  # left in place, the stub would reach the tests collected after this one
+    del sys.modules['psutil']
 
 HOLD_TIME = 5.0
 TOLERANCE = 0.15
