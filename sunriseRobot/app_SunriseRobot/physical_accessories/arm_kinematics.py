@@ -19,11 +19,14 @@ class ArmKinematics:
       - motor 0 (joint1) is the base yaw, rotating about the vertical axis.
       - motors 1, 2, 3 (joint2, joint3, joint4) are three parallel pitch joints forming a planar arm in a
         vertical plane: shoulder -> elbow -> wrist, plus a final fixed segment out to the controlled gripper
-        point. The base yaw orients that plane.
+        point, which is the middle of the fingertips. The base yaw orients that plane.
       - motor 4 (gripper rotation) and motor 5 (gripper opening) do not move the gripper point, so they are
         irrelevant here and handled elsewhere.
 
-    Conventions match the previous ikpy setup so callers see unchanged gripper coordinates:
+    The gripper point was the wrist rotation joint, as with ikpy, until 2026-12-25: about 10 cm behind the
+    fingertips, which swung aside whenever the wrist turned (up to 7 cm on a 10 cm move).
+
+    Conventions, the same as in the previous ikpy setup:
       - position is (x, y, z) in the base frame, in metres: x = left/right, y = forward/backward, z = up/down.
       - a servo angle s (degrees) for motor i maps to its joint rotation q (radians) as q = radians(s - 90),
         i.e. s = 90 deg is the joint's zero/reference. Inversely, s = degrees(q) + 90.
@@ -39,12 +42,12 @@ class ArmKinematics:
     Forward and inverse kinematics use the same simplified planar model, so they are exact inverses of each
     other (entering IK mode causes no snap, and there is no drift). The model drops sub-degree URDF
     calibration offsets (a small base roll and < 1 mm link offsets); the resulting deviation from the raw
-    URDF is a few millimetres (about 3 mm worst case), well under the arm's servo resolution, and invisible since the gripper position is an
+    URDF is a few millimetres (about 4 mm worst case), well under the arm's servo resolution, and invisible since the gripper position is an
     internal coordinate the user drives by hand.
     """
 
     # Geometry measured from urdf/arm.urdf (metres / radians). Used only if the URDF cannot be read.
-    _FALLBACK_GEOMETRY = {'h': 0.10750, 'a2': 0.08285, 'a3': 0.08285, 'a4': 0.07385, 'delta4': 0.0083081}
+    _FALLBACK_GEOMETRY = {'h': 0.10750, 'a2': 0.08285, 'a3': 0.08285, 'a4': 0.17455, 'delta4': 0.0083081}
 
     # Joint rotation limits (radians). Servos run 0..180 deg and q = servo - 90 deg, so q is in [-90, 90] deg
     # (which also matches the URDF joint limits of +-1.5708 rad). Used to clip resolved-rate motion.
@@ -60,7 +63,7 @@ class ArmKinematics:
         self.h = geometry['h']            # base -> shoulder height
         self.a2 = geometry['a2']          # shoulder -> elbow segment length
         self.a3 = geometry['a3']          # elbow -> wrist segment length
-        self.a4 = geometry['a4']          # wrist -> controlled gripper point segment length
+        self.a4 = geometry['a4']          # wrist -> controlled gripper point (the fingertips) segment length
         self.delta4 = geometry['delta4']  # small in-plane mounting yaw baked into joint4
 
     def _read_geometry(self, urdf_path: str) -> dict:
@@ -76,7 +79,8 @@ class ArmKinematics:
                 'h': joints['joint1']['xyz'][2] + joints['joint2']['xyz'][2],
                 'a2': abs(joints['joint3']['xyz'][0]),
                 'a3': abs(joints['joint4']['xyz'][0]),
-                'a4': abs(joints['joint5']['xyz'][0]),
+                # wrist -> wrist rotation joint -> fingertips, which lie on the rotation axis (joint5's z)
+                'a4': abs(joints['joint5']['xyz'][0]) + joints['fingertips_joint']['xyz'][2],
                 'delta4': joints['joint4']['rpy'][2],
             }
             if self.verbose >= 2:
@@ -168,7 +172,8 @@ class ArmKinematics:
 
     def resolved_rate(self, servo_angles, cartesian_velocity, dt,
                       base_damping: float = 0.01, max_damping: float = 0.08,
-                      singularity_threshold: float = 0.02, limit_avoidance_gain: float = 0.6) -> list:
+                      singularity_threshold: float = 0.02, limit_avoidance_gain: float = 0.6,
+                      limit_avoidance_power: float = 0) -> list:
         """
         One step of resolved-rate (Jacobian) control for driving the gripper point with the joystick.
 
@@ -182,6 +187,9 @@ class ArmKinematics:
         the centre of their range to keep clear of the limits without disturbing the gripper motion, and the
         damping is raised near singular (fully extended) configurations so the joint speeds stay bounded. This
         is what lets the arm flatten out / re-arrange to keep following the stick instead of getting stuck.
+
+        limit_avoidance_power shapes that pull: at 0 it is proportional to the joint's distance from the centre, which
+        may prefer one joint at its limit to three moderately bent; higher values keep it for the joints near a limit.
         """
         q = np.array([math.radians(servo_angles[i] - 90) for i in range(4)])
         jacobian = self._jacobian(q)                                   # 3x4: d(gripper point) / d(joints)
@@ -199,7 +207,8 @@ class ArmKinematics:
         # secondary task in the Jacobian's null space: drift the joints toward the centre of their range
         # (q = 0, i.e. servo 90) to stay away from the limits, without perturbing the gripper-point motion
         null_space_projector = np.eye(4) - damped_inverse @ jacobian
-        q_dot = q_dot + null_space_projector @ (-limit_avoidance_gain * q)
+        pull = -limit_avoidance_gain * q * (np.abs(q) / self._Q_MAX) ** limit_avoidance_power
+        q_dot = q_dot + null_space_projector @ pull
         q = np.clip(q + q_dot * dt, self._Q_MIN, self._Q_MAX)
         return [math.degrees(q[i]) + 90 for i in range(4)]
 

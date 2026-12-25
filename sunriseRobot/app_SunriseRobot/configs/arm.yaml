@@ -5,11 +5,12 @@ verbose: 0
 arm_speed_proportion_fk: 2
 # Gripper speed in inverse-kinematics mode. Since IK motion became time-based, this is a velocity in
 # metres/second (per unit of joystick deflection, scaled by the global speed coefficient), no longer a
-# fixed per-iteration step, so it does not depend on the control-loop rate. The arm reaches ~0.24 m, so
-# ~0.1 m/s is a brisk but controllable full-speed traverse; lower it for finer control.
+# fixed per-iteration step, so it does not depend on the control-loop rate. It is the speed of the fingertips,
+# which reach ~0.34 m from the shoulder, so ~0.1 m/s is a controllable full-speed traverse; lower it for finer
+# control.
 arm_speed_proportion_ik: 0.1
 # Resolved-rate (Jacobian) control for the IK-mode joystick teleop: the stick sets the gripper-point
-# velocity and all four arm joints move together to follow it, re-posing the arm as needed instead of
+# (fingertips) velocity and all four arm joints move together to follow it, re-posing the arm as needed instead of
 # jamming a joint at its limit. These rarely need changing; tune on the robot if the arm oscillates near
 # full extension (raise the dampings) or feels sluggish/imprecise (lower base_damping, raise tracking_gain).
 resolved_rate_ik:
@@ -29,6 +30,8 @@ voice_move:
   tolerance: 0.002              # stop when the gripper point is this close to the target (m)
   max_steps: 150                # steps with the pull toward mid-range (limit_avoidance_gain)
   refine_steps: 40              # last steps without it, to close the centimetre it leaves
+  limit_avoidance_power: 2      # that pull acts mostly on the joints near a limit (0 = as with the joystick, which left
+                                # the wrist at its limit when raising the folded arm)
 
 # This is used when setting an arbitrary position for the arm. Allowed range is [0, 2000], with 0 beeing the maximum
 # speed and 2000 being the minimum speed. This range is used to convert the current robot speed to the arm speed.

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # coding=utf-8
 """
-ArmKinematics.move_to_point, used by the voice commands' relative moves: it reaches the target with the joints off
-their limits, where inverse_kinematics (which holds the gripper pitch) jammed the wrist. Run with pytest, or directly.
+ArmKinematics: the steered point is the fingertips, and move_to_point, used by the voice commands' relative moves,
+reaches the target with the joints off their limits, where inverse_kinematics (which holds the gripper pitch) jammed the
+wrist. Run with pytest, or directly.
 """
 import math
 import sys
@@ -31,6 +32,14 @@ def make():
 def moved(kinematics, start, delta):
     point = kinematics.forward_kinematics(start)
     return [point[i] + delta[i] for i in range(3)]
+
+
+def test_the_steered_point_is_the_fingertips():
+    kinematics, _ = make()
+    assert abs(kinematics.a4 - 0.17455) < 1e-9
+    # the values used when the URDF cannot be read are the same ones
+    for name, value in ArmKinematics._FALLBACK_GEOMETRY.items():
+        assert abs(getattr(kinematics, name) - value) < 1e-9, name
 
 
 def test_raising_the_folded_arm_does_not_jam_the_wrist():

@@ -41,4 +41,12 @@
         <child link="link5"/>
         <limit effort="30" velocity="1.0" lower="-1.5708" upper="3.1416"/>
     </joint>
+    <!-- The point between the fingertips, the one steered in inverse kinematics mode: 174.55 mm past the wrist
+         (joint4), from the 3D model of the gripper in Yahboom's X3 Plus description. -->
+    <link name="fingertips"/>
+    <joint name="fingertips_joint" type="fixed">
+        <origin xyz="0 0 0.1007" rpy="0 0 0"/>
+        <parent link="link5"/>
+        <child link="fingertips"/>
+    </joint>
 </robot>
