@@ -13,6 +13,9 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import quote
 
@@ -20,6 +23,7 @@ MAPS_FOLDER = Path(__file__).resolve().parent
 OUTPUT_FOLDER = MAPS_FOLDER / 'rendered'
 LANGUAGES = ('en', 'it')
 SCALE = 2  # pixels per slide unit: 2 gives 1920 x 1080
+WORKERS = min(6, os.cpu_count() or 1)  # slides rendered at the same time, each by its own Chrome
 CHROME_CANDIDATES = (
     'chrome', 'google-chrome', 'chromium', 'chromium-browser',
     r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
@@ -61,32 +65,45 @@ def pictures(page: Path) -> list:
     return out
 
 
-def chrome(*arguments) -> str:
+def chrome(profile: str, *arguments) -> str:
     # CI runners (GitHub Actions sets CI) often cannot start Chrome's sandbox; there it is only our own files
     sandbox = ['--no-sandbox'] if os.environ.get('CI') else []
     result = subprocess.run([find_chrome(), '--headless=new', '--disable-gpu', '--hide-scrollbars',
-                             '--virtual-time-budget=3000', *sandbox, *arguments], capture_output=True, text=True)
+                             f'--user-data-dir={profile}', '--no-first-run', '--virtual-time-budget=3000',
+                             *sandbox, *arguments], capture_output=True, text=True, encoding='utf-8')
     return result.stdout
+
+
+def render(job: tuple, profiles: str) -> tuple:
+    """Renders one picture: (its file name, the problems found in it)."""
+    page, query, name, (width, height) = job
+    profile = os.path.join(profiles, str(threading.get_ident()))  # one per worker: Chromes cannot share a profile
+    url = f'{page.as_uri()}?{query}'
+    target = OUTPUT_FOLDER / name
+    target.unlink(missing_ok=True)  # so a failed screenshot is not hidden by an old one
+    dom = chrome(profile, f'--force-device-scale-factor={SCALE}', f'--window-size={width},{height}',
+                 f'--screenshot={target}', '--dump-dom', url)
+    found = re.search(r'data-problems="([^"]*)"', dom)
+    problems = [found.group(1)] if found and found.group(1) else []
+    if '</html>' not in dom:
+        problems.append('Chrome returned no page to check')
+    if not target.is_file():
+        problems.append('no image written')
+    return name, problems
 
 
 def main() -> int:
     OUTPUT_FOLDER.mkdir(exist_ok=True)
+    jobs = [(page, *picture) for page in sorted(MAPS_FOLDER.glob('*.html')) for picture in pictures(page)]
     failed = 0
-    for page in sorted(MAPS_FOLDER.glob('*.html')):
-        for query, name, (width, height) in pictures(page):
-            url = f'{page.as_uri()}?{query}'
-            target = OUTPUT_FOLDER / name
-            target.unlink(missing_ok=True)  # so a failed screenshot is not hidden by an old one
-            chrome(f'--force-device-scale-factor={SCALE}', f'--window-size={width},{height}', f'--screenshot={target}', url)
-            problems = re.search(r'data-problems="([^"]*)"', chrome('--dump-dom', url))
-            note = ''
-            if problems and problems.group(1):
-                note = f'  PROBLEMS: {problems.group(1)}'
-                failed += 1
-            if not target.is_file():
-                note += '  PROBLEMS: no image written'
-                failed += 1
-            print(f'{target.name}{note}')
+    profiles = tempfile.mkdtemp(prefix='render_slides_')
+    try:
+        with ThreadPoolExecutor(WORKERS) as pool:
+            for name, problems in pool.map(lambda job: render(job, profiles), jobs):
+                print(name + ''.join(f'  PROBLEMS: {problem}' for problem in problems), flush=True)
+                failed += len(problems)
+    finally:
+        shutil.rmtree(profiles, ignore_errors=True)
     print(f'{failed} slide(s) with problems' if failed else 'all slides fine')
     return 1 if failed else 0
 
