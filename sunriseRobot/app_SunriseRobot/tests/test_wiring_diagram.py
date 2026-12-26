@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """
 Checks the robot wiring diagram (docs/maps/robot_wiring.html) for consistency and against the code:
-- the data holds together: unique ids, parents and link ends that exist, links only between leaf boxes, every
-  box placed, known layers, no "outside" box for a node that is not outside that view;
+- the data holds together: unique ids, parents, link ends and connectors that exist, links only between leaf parts,
+  every part placed, known layers, no "outside" label for a node that is not outside that view, pictures that exist
+  and are all used;
+- the 40-pin header has 40 functions and one wire per pin at most;
 - GPIO links name the constants of global_constants.py and their pins match them;
 - the Ethernet link lists exactly the TCP ports of robot_link.endpoints.
-The layout itself (text that fits, overlaps) is checked by docs/maps/render_slides.py, which needs Chrome.
+The layout itself (cables that reach their parts, overlaps) is checked by docs/maps/render_slides.py, which needs Chrome.
 Runs on its own (python tests/test_wiring_diagram.py) or with pytest.
 """
 import json
@@ -21,12 +23,17 @@ if str(APP_FOLDER) not in sys.path:
 import global_constants as gc  # noqa: E402
 from robot_link import endpoints  # noqa: E402
 
-PAGE = APP_FOLDER / 'docs' / 'maps' / 'robot_wiring.html'
+MAPS_FOLDER = APP_FOLDER / 'docs' / 'maps'
+PAGE = MAPS_FOLDER / 'robot_wiring.html'
 
 
 def load():
     html = PAGE.read_text(encoding='utf-8')
     return json.loads(re.search(r'<script type="application/json" id="wiring">(.*?)</script>', html, re.DOTALL).group(1))
+
+
+def pins_of(link):
+    return [wire['pin'] for wire in link.get('wires', [])]
 
 
 def test_structure():
@@ -58,10 +65,13 @@ def test_structure():
     for link in data['links']:
         name = f'{link["from"]} -> {link["to"]}'
         for end in (link['from'], link['to']):
-            if end not in nodes:
-                problems.append(f'{name}: {end} does not exist')
-            elif end in parents:
-                problems.append(f'{name}: {end} has parts inside, link one of them instead')
+            node_id, _, connector = end.partition(':')
+            if node_id not in nodes:
+                problems.append(f'{name}: {node_id} does not exist')
+            elif node_id in parents:
+                problems.append(f'{name}: {node_id} has parts inside, link one of them instead')
+            elif connector and connector not in nodes[node_id].get('connectors', {}):
+                problems.append(f'{name}: {node_id} has no connector {connector}')
         if link['layer'] not in layers:
             problems.append(f'{name}: unknown layer {link["layer"]}')
 
@@ -72,14 +82,32 @@ def test_structure():
             node_id = nodes[node_id].get('parent')
         return out
 
-    # an "outside" box must be for a node that is really outside that view
+    # an "outside" label must be for a node that is really outside that view
     for node in data['nodes']:
         for outside in node.get('outside', {}):
             if outside not in nodes:
-                problems.append(f'{node["id"]}: outside box for unknown node {outside}')
+                problems.append(f'{node["id"]}: outside label for unknown node {outside}')
             elif node['id'] in path(outside):
                 problems.append(f'{node["id"]}: {outside} is inside this view, not outside')
     assert not problems, '\n'.join(problems)
+
+
+def test_pictures_exist_and_are_used():
+    used = {node['image'] for node in load()['nodes'] if 'image' in node}
+    used |= {picture['src'] for node in load()['nodes'] for picture in node.get('thumbs', []) + node.get('decor', [])}
+    there = {path.relative_to(MAPS_FOLDER).as_posix() for path in (MAPS_FOLDER / 'images' / 'wiring').iterdir()}
+    assert not used - there, f'pictures missing: {sorted(used - there)}'
+    assert not there - used, f'pictures no part uses: {sorted(there - used)}'
+
+
+def test_header_pins():
+    data = load()
+    headers = [node for node in data['nodes'] if node.get('kind') == 'header']
+    assert len(headers) == 1 and len(headers[0]['functions']) == 40, 'one 40-pin header, with 40 functions'
+    pins = [pin for link in data['links'] for pin in pins_of(link)]
+    assert all(1 <= pin <= 40 for pin in pins), f'pins out of range: {pins}'
+    twice = sorted({pin for pin in pins if pins.count(pin) > 1})
+    assert not twice, f'pins with more than one wire: {twice}'
 
 
 def test_gpio_pins_match_global_constants():
@@ -92,8 +120,8 @@ def test_gpio_pins_match_global_constants():
             pin = getattr(gc, constant, None)
             if pin is None:
                 problems.append(f'{constant} is not in global_constants.py')
-            elif pin not in link.get('pins', []):
-                problems.append(f'{link["from"]} -> {link["to"]}: {constant} is pin {pin}, the diagram says {link.get("pins")}')
+            elif pin not in pins_of(link):
+                problems.append(f'{link["from"]} -> {link["to"]}: {constant} is pin {pin}, the diagram says {pins_of(link)}')
             elif str(pin) not in re.findall(r'\d+', link['label']):
                 problems.append(f'{link["from"]} -> {link["to"]}: label "{link["label"]}" does not show pin {pin}')
     named = {constant for link in gpio_links for constant in link.get('constants', [])}
@@ -117,7 +145,8 @@ def test_ethernet_ports_match_robot_link():
 
 if __name__ == '__main__':
     failed = 0
-    for test in (test_structure, test_gpio_pins_match_global_constants, test_ethernet_ports_match_robot_link):
+    for test in (test_structure, test_pictures_exist_and_are_used, test_header_pins,
+                 test_gpio_pins_match_global_constants, test_ethernet_ports_match_robot_link):
         try:
             test()
             print(f'PASS {test.__name__}')

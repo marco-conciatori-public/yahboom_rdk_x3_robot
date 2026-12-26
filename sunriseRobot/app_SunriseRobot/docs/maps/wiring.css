@@ -154,134 +154,205 @@ header .intro {
 }
 
 /* inside the SVG: sizes in drawing units (the canvas, e.g. 1440 x 810) */
+.figure svg text {
+  fill: #111;
+}
+
 .view-title {
   font-size: 26px;
   font-weight: 700;
 }
 
+.figure svg .view-note {
+  font-size: 13.5px;
+  fill: #555;
+}
 
-.box .frame {
-  fill: white;
-  stroke: #495057;
+/* pictures that are not parts, and the frame around the robot's own ones */
+.robot-frame {
+  fill: #f8faf7;
+  stroke: #b9c4b4;
   stroke-width: 1.6;
 }
 
-.box .stack {
+.frame-title {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.figure svg .decor-caption {
+  font-size: 13px;
+  fill: #555;
+  text-anchor: middle;
+}
+
+.mark {
+  fill: none;
+  stroke: #e8590c;
+  stroke-width: 3;
+}
+
+/* a part: its picture and its name, framed only when pointed at or selected */
+.box .frame {
+  fill: transparent;
+  stroke: none;
+}
+
+.caption {
+  font-size: 15px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.figure svg .caption-sub,
+.figure svg .thumb-label {
+  font-size: 12.5px;
+  fill: #555;
+  text-anchor: middle;
+}
+
+/* a group: a part with parts inside, click to go there */
+.box.group .frame {
+  fill: #f1f5f9;
+  stroke: #9aa5b1;
+  stroke-width: 1.6;
+}
+
+.group-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.open-badge rect {
+  fill: #1971c2;
+}
+
+.figure svg .open-badge text {
   fill: white;
-  stroke: #495057;
-  stroke-width: 1.2;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-anchor: middle;
 }
 
-.box.kind-board .frame,
-.box.container .frame {
-  stroke: #212529;
-  stroke-width: 2.4;
-}
-
-.box.kind-battery .frame {
-  fill: #fff3bf;
-}
-
-.box.kind-external .frame {
-  fill: #e7f5ff;
-}
-
-.box.ghost .frame {
-  fill: url(#ghost-hatch);
+/* something outside the view, click to go there */
+.box.outside .frame {
+  fill: #f1f3f5;
   stroke: #868e96;
+  stroke-width: 1.4;
   stroke-dasharray: 5 4;
 }
 
-.box.unverified .frame {
-  stroke-dasharray: 6 4;
-}
-
-.box.selected .frame {
-  stroke: #1971c2;
-  stroke-width: 3.5;
-}
-
-.box-text {
-  box-sizing: border-box;
-  height: 100%;
-  padding: 4px 8px;
-  overflow: hidden;
-  font-size: 11.5px;
-  line-height: 1.25;
-  color: #333;
-}
-
-.box-text b {
-  display: block;
+.figure svg .box.outside text {
   font-size: 13.5px;
-  line-height: 1.2;
-  color: #111;
-}
-
-.box.ghost .box-text,
-.box.ghost .box-text b {
-  color: #555;
-}
-
-.box-text em.open {
-  position: absolute;
-  right: 8px;
-  bottom: 3px;
-  font-style: normal;
-  font-size: 11px;
   font-weight: 700;
-  color: #1971c2;
+  fill: #343a40;
+  text-anchor: middle;
 }
 
-.box.container .box-text {
-  position: relative;
-  padding-bottom: 16px;
+/* the 40-pin header */
+.strip {
+  fill: #1b1f23;
 }
 
-.edge .hit {
-  fill: none;
-  stroke: transparent;
-  stroke-width: 12;
+.pin {
+  opacity: 0.36;
 }
 
-.edge-label {
-  font-size: 11px;
+.pin.wired {
+  opacity: 1;
+}
+
+.pin .pad {
+  fill: #adb5bd;
+}
+
+.pin.wired .pad {
+  fill: #ffd43b;
+}
+
+.pin-number,
+.pin-function {
+  font-size: 13px;
   font-weight: 700;
   text-anchor: middle;
-  paint-order: stroke;
-  stroke: white;
-  stroke-width: 4px;
-  stroke-linejoin: round;
 }
 
-.legend text {
+.figure svg .pin-function {
   font-size: 12px;
+  fill: white;
+}
+
+/* cables */
+.cable path {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.cable .hit {
+  stroke: transparent;
+  stroke-width: 14;
+}
+
+.cable .halo {
+  stroke: white;
+  stroke-width: 7.5;
+}
+
+.cable .line {
+  stroke-width: 3;
+}
+
+.cable circle {
+  stroke: white;
+  stroke-width: 1.5;
+}
+
+.cable-label rect {
+  fill: white;
+  stroke-width: 1.1;
+}
+
+.figure svg .cable-label text {
+  font-size: 12.5px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.figure svg .legend text {
+  font-size: 12.5px;
   fill: #333;
 }
 
 .dim {
-  opacity: 0.18;
+  opacity: 0.15;
 }
 
 /* interactive only */
 body:not(.render) .box,
-body:not(.render) .edge {
+body:not(.render) .cable,
+body:not(.render) .cable-label {
   cursor: pointer;
 }
 
 body:not(.render) .box:hover .frame,
-body:not(.render) .box:focus .frame {
+body:not(.render) .box:focus-visible .frame,
+.box.selected .frame {
   stroke: #1971c2;
-  stroke-width: 2;
+  stroke-width: 2.4;
 }
 
-body:not(.render) .edge:hover .line,
-body:not(.render) .edge:focus .line {
-  stroke-width: 4;
+.box.selected .frame {
+  fill: #e7f5ff;
+}
+
+body:not(.render) .cable:hover .line,
+body:not(.render) .cable:focus-visible .line,
+.cable.selected .line {
+  stroke-width: 5;
 }
 
 .box:focus,
-.edge:focus {
+.cable:focus {
   outline: none;
 }
 
@@ -376,85 +447,9 @@ body.render .figure {
   box-shadow: none;
 }
 
-/* pictures (the manuals' drawings and Claude's): no frame until pointed at, opened or selected */
-.box.picture .frame {
-  fill: transparent;
-  stroke: none;
-}
-
-.box.picture.container .frame {
-  fill: #f1f5f9;
-  stroke: #adb5bd;
-  stroke-width: 1.5;
-}
-
-.box.picture.ghost .frame {
-  fill: url(#ghost-hatch);
-  stroke: #868e96;
-  stroke-width: 1.5;
-  stroke-dasharray: 5 4;
-}
-
-.box.picture.ghost .art {
-  opacity: 0.45;
-}
-
-.box.picture.selected .frame {
-  fill: #e7f5ff;
-  stroke: #1971c2;
-  stroke-width: 3;
-}
-
-.caption {
-  box-sizing: border-box;
-  height: 100%;
-  padding-top: 3px;
-  text-align: center;
-  font-size: 12px;
-  line-height: 1.25;
-  color: #444;
-}
-
-.caption b {
-  display: block;
-  font-size: 14.5px;
-  line-height: 1.2;
-  color: #111;
-}
-
-.box.ghost .caption,
-.box.ghost .caption b {
-  color: #555;
-}
-
-.open-badge rect {
-  fill: #1971c2;
-}
-
-.open-badge text {
-  fill: white;
-  font-size: 12px;
-  font-weight: 700;
-  text-anchor: middle;
-}
-
-.pointers line {
-  stroke: #495057;
-  stroke-width: 1.3;
-}
-
-.pointers circle {
-  fill: #495057;
-}
-
-.box.kind-port .frame {
-  fill: #f8f9fa;
-  stroke: #495057;
-  stroke-width: 1.4;
-}
-
-.box.kind-port .box-text b {
-  font-size: 13px;
+/* no fade-in: the screenshot could be taken halfway */
+body.render .view {
+  animation: none;
 }
 
 .questions:empty {

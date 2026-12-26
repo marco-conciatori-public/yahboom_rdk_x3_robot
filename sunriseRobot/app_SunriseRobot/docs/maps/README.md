@@ -9,7 +9,7 @@ the header (or `?lang=it`), print it for one slide per page.
 | `vr_controller_map.html` | Quest controllers -> PS2 inputs, and where they differ |
 | `robot_buttons_map.html` | The two buttons on the robot's body |
 | `gpio_pin_connections.html` | What is wired to the RDK X3 40-pin header |
-| `robot_wiring.html` | The whole robot's wiring, interactive and English only (see "Wiring diagram" below) |
+| `robot_wiring.html` | The whole robot's wiring, down to every wire of the 40-pin header; interactive, English only (see "Wiring diagram" below) |
 
 ## How a page is made
 
@@ -51,50 +51,60 @@ Sans, SIL OFL), so it wraps the same on every machine.
 ## Wiring diagram
 
 `robot_wiring.html` is not slides: `wiring.js` (styles in `wiring.css`) draws one **view** per node that has parts
-inside. A view shows the node's children as boxes and every link between them; a link that leaves the view is
-drawn to a grey **outside** box, the node on the other side at the level where the two paths meet (inside the
-RDK X3 board, the Jetson's Ethernet shows as "Jetson side"). Links between parts of the same child are hidden
-until you open that child. State is in the URL hash (`#view=rdk_side&off=power,usb&sel=lidar`).
+inside. There are four, each with one question to answer: `robot` (what talks to what), `rdk_side` and `jetson_side`
+(each computer with everything plugged into it, the cables on their real connectors) and `pins` (the 40-pin header,
+wire by wire). A view shows the node's children as pictures and every link as a cable; what a link reaches outside the
+view is a small grey label, the node on the other side at the level where the two paths meet. **Before adding a view,
+check that it says something its parent does not**: the first version had one per board that only repeated the parent's
+cables. State is in the URL hash (`#view=rdk_side&off=power,usb&sel=lidar`).
 `?embed` is the page for an iframe (the website's setup page): no title, page links or intro, a transparent
 background, no scroll bar (the frame follows the page's height), views changed without history steps, a part's `page` opened in a new tab, and its height posted to
 the parent as `{frameHeight}` whenever it changes, so the frame can fit it.
 
-The JSON in `<script id="wiring">`:
+The JSON in `<script id="wiring">` (positions in canvas units):
 
 - `canvas`: `[width, height]` of every view's drawing (1440 x 810: the page is made for a big screen, and under
   900 px of width it only says so).
 - `layers`: `{id, label, color}`, the kinds of wiring, each switched on and off by a button.
-- `nodes`: `{id, parent, label, box: [x, y, w, h], image, sub, detail, info, kind, title, outside, backdrop,
-  pointer, page, question, unverified}`. `box` is in the parent's view (canvas units, title above y 44, legend
-  below 30 units from the bottom). With `image` the node is that picture with its `label` (and `sub`, one more
-  line) as a caption 22 units high (38 with `sub`, or as an outside box) at the bottom of `box`: give `box` the
-  picture's proportions plus the caption, and lines attach to the picture. Without `image` it is a text box,
-  `detail` inside; `detail` and `info` always show in the side panel. `kind`: `board` (thick border), `battery` (yellow), `external` (blue), default
-  device, `port` (a small label on a backdrop, see below). A node with children also takes `title` (its view's heading) and `outside`: `{node id: box}` for every
-  outside box its view needs (a missing one is stacked on the right and reported), and can take `backdrop`:
-  `{src, box}`, a picture drawn behind its view (a board), its parts being `port` boxes whose `pointer: [x, y]`
-  draws a line with a dot to their place on the picture, like the interface pages of the manuals.
-  `page`: `[file, link text]`.
-- `links`: `{from, to, layer, label, info, unverified, question, route, labelAt, pins, constants, ports}`, always
-  between leaf nodes. `route: {view: [[x, y], ...]}` bends the line in that view, written from the `from` side;
-  `labelAt: {view: [x, y]}` moves its label. Lines between the same two boxes are drawn side by side, and
-  several links of one layer between them become one line ("GPIO ×4", the panel lists them).
-- `unverified` (node or link): a question; the box or line is dashed with "?". `question`: something to check,
+- `nodes`, every one: `{id, parent, label, box: [x, y, w, h], detail, info, page: [file, link text], question}`, `box`
+  in the parent's view (below y 40, above the legend), `detail`, `info` and `page` in the side panel.
+  - a part: `image`, with `label` (and `sub`, one more line) under it, inside `box`: 22 units of its height, 38 with
+    `sub`; give the rest the picture's proportions. `flip` mirrors the picture, `captionX` moves the name (its centre)
+    away from cables that leave downwards. `connectors`: `{id: {label, at: [x, y], detail}}`, `at` in fractions of the
+    picture; a link end `rdk_board:usb3` puts the cable there and names the connector in the panel.
+  - a group (a node with parts inside): `thumbs` `[{src, box, label}]`, small pictures in its box (`box` from the
+    group's corner), `open` (the button's text). For its own view: `title`, `note` (a line under it), `outside`:
+    `{node id: [x, y, width]}` for every label its links need, `decor` (pictures that are not parts: `src, box, caption,
+    mark`), `frame` (`box, label`, drawn behind), `legend: false`.
+  - `kind: "header"`: the 40-pin header, `functions` being the names of pins 1-40.
+  - `outsideLabel`: its text when it is a grey label in another view.
+- `links`: `{from, to, layer, label, info, path, labelAt, wires, constants, ports, unverified, question}`, between leaf
+  nodes or their connectors. `path: {view: [[x, y], ...]}` is needed in **every view that shows the link**, from the
+  `from` side to the `to` side, in horizontal and vertical stretches (the bends are rounded); the end on a connector is
+  added by itself, its last point only has to be level with it. `labelAt: {view: [x, y]}` moves the label, `null` hides
+  it. A link of the header has `wires` instead: `[{pin, color, path}]`, each `path` from the part up to where the wire
+  turns towards its pin (a pin of the far column is reached between two rows).
+- `unverified` (link): a question; the cable is dashed with "?". `question` (node or link): something to check,
   not drawn differently. Both are listed under the diagram as "Not confirmed yet": when Marco answers one, write
   the fact into `detail` / `info` and delete the question.
 
-`tests/test_wiring_diagram.py` checks the data (ids, parents, leaf-only links, layers, outside boxes), the GPIO
-links against `global_constants.py` (`constants` + `pins`, the label must show the pin) and the Ethernet link's
-`ports` against `robot_link.endpoints`. `render_slides.py` renders every view (`?render&view=<id>`) to
-`rendered/robot_wiring_<view>.png` and reports text that does not fit, boxes that overlap or leave the drawing,
-and labels that cover a box or another label.
+`tests/test_wiring_diagram.py` checks the data (ids, parents, leaf-only links, connectors, layers, outside labels,
+pictures that exist, one wire per pin), the GPIO links against `global_constants.py` (`constants` + the pins of `wires`,
+the label must show the pin) and the Ethernet link's `ports` against `robot_link.endpoints`. `render_slides.py` renders
+every view (`?render&view=<id>`) to `rendered/robot_wiring_<view>.png` and reports what `checkLayout` in `wiring.js`
+finds: a cable that stops short of its part, crosses another part or a name, or runs on top of another cable; labels
+that cover something; parts that overlap or leave the drawing.
 
-Pictures (`images/wiring/`): the PNGs are cut out of the Yahboom manuals (robot kit: packing list, wiring
-pages, cover; arm kit: packing list, Jetson wiring page), their numbered markers and pointer lines painted out;
-the SVGs are drawn by Claude in the same simple style for the parts the manuals do not show (ReSpeaker, Coral,
-speaker, MOSFET module, LED strip, touch screen, 3S battery, router, Quest, phone, PC). `button_2_pin.png` and
-`led_3_pin.png` are the pictures of `images/` with a transparent background. The cut-out script is not kept:
-crop a new part from the manual page and make its white background transparent.
+Pictures (`images/wiring/`, transparent background, about twice the size they are drawn at):
+- cut out of the Yahboom manuals (robot kit, arm kit), numbered markers painted out: `arm_board`, `camera`,
+  `cooling_hat`, `motors`, `ps2_pad`, `ps2_receiver`, `rdk_x3`, `rosmaster`, `usb_hub`;
+- makers' and shops' product pictures: `arm`, `button_2_pin`, `coral`, `jetson_nano`, `led_3_pin`, `lidar`, `oled`,
+  `quest`, `respeaker`, `usb_camera` (InnoMaker U20-16MP-AF), `lipo_2s` and `lipo_3s` (Zeee, the packs in use);
+- the same kind of thing, not the very model: `speaker` (Visaton DL 8), `router` (TP-Link Archer C80), `led_bar`
+  (DFRobot FIT0876), `laptop` (rawpixel, CC0);
+- `mantis`: Marco's photo of the robot, background removed; `touch_screen`: the panel's own eyes (`panel/eyes.py` of the
+  voice repo) and `phone`: a screenshot of the app, both in a plain frame; `mosfet.svg`: drawn by Claude from Marco's
+  photo of the module.
 
 ## Used by the website
 
@@ -103,4 +113,5 @@ at every build and shows the PNGs (`rendered/<page>_<slide id>_en.png`), linking
 **renaming a page or a slide id breaks the site's images**: change its `controls.html` / `setup.html` too.
 A slide with problems fails the site's build (the old site stays online).
 Its setup page also shows `robot_wiring.html?embed` in an iframe (on big screens; the PNGs of `rdk_side` and
-`jetson_side` on small ones), sized by the `{frameHeight}` messages: keep `?embed` working.
+`jetson_side` on small ones), sized by the `{frameHeight}` messages: keep `?embed` working. The PNG of `pins` is its
+drawing of the 40-pin header.

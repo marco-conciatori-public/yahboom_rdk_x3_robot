@@ -1,12 +1,12 @@
 /*
  * Interactive wiring diagram of the robot: draws the JSON in <script id="wiring"> (format: README.md).
- * One view per node that has children: its children as boxes, every link between them, and the links that leave
- * the view drawn to grey "outside" boxes (the node on the other side, at the level where the two paths meet).
- * Click a box with children to go inside, a box or a line for its details; layers switch link kinds on and off.
- * A node with an `image` is drawn as that picture with a caption under it; a view can have a `backdrop` picture
- * (a board) with its parts as small labels pointing at its connectors (`pointer`).
+ * One view per node that has parts inside: the parts as pictures, and a cable for every link, along the path the
+ * data gives it. A part with `connectors` (the two computers) has its cables end on the connector they are plugged
+ * into. A part with parts inside is a group (small pictures of what is in it): click it to go there. What a view's
+ * parts are wired to outside it is a small grey label: click it to go there too.
+ * A click on a part or a cable shows its details and fades the rest; the buttons switch kinds of wiring on and off.
  * ?render (used by render_slides.py) draws only the picture (data.canvas, e.g. 1440 x 810) and reports layout
- * problems in body[data-problems].
+ * problems in body[data-problems] (see `checkLayout`).
  * ?embed (the website's setup page, in an iframe) leaves out the title, the links to the other pages and the intro,
  * opens a part's page in a new tab, changes views without history steps (so the site's Back button still leaves the
  * site's page), and posts its height to the parent ({frameHeight}) so the frame can fit it without a scroll bar.
@@ -16,18 +16,31 @@
 
   const SVG = 'http://www.w3.org/2000/svg';
   const XHTML = 'http://www.w3.org/1999/xhtml';
-  const GAP = 16; // between parallel lines of different layers
   const CAPTION = 22; // height of a picture's caption (one line), more with `sub`
   const CAPTION_SUB = 38;
+  const CORNER = 12; // radius of a cable's bends
+  // the 40-pin header (kind "header"): its box is 256 wide, a row every PIN_ROW units, odd pins on the left
+  const PIN_ROW = 34;
+  const PIN_TOP = 22; // from the box's top to the middle of the first row
+  const PIN_LABEL = 76; // width of a pin's function label
 
   const data = JSON.parse(document.getElementById('wiring').textContent);
-  const [W, H] = data.canvas || [960, 540];
+  const [W, H] = data.canvas;
   const nodes = new Map(data.nodes.map((node) => [node.id, node]));
   const layers = new Map(data.layers.map((layer) => [layer.id, layer]));
   const root = data.nodes.find((node) => !node.parent);
   const params = new URLSearchParams(location.search);
   const renderMode = params.has('render');
   const embedMode = !renderMode && params.has('embed');
+
+  // a link's end is a node, or one of its connectors: "rdk_board:usb3"
+  const nodeOf = (end) => end.split(':')[0];
+  const connectorOf = (end) => (nodes.get(nodeOf(end)).connectors || {})[end.split(':')[1]];
+  const endName = (end) => {
+    const connector = connectorOf(end);
+    return nodes.get(nodeOf(end)).label + (connector ? ` (${connector.label})` : '');
+  };
+  const linkKey = (link) => `${link.from}>${link.to}/${link.layer}`;
 
   // ---------- tree helpers ----------
   const childrenOf = (id) => data.nodes.filter((node) => node.parent === id);
@@ -60,7 +73,7 @@
     return {
       view: nodes.has(view) && isContainer(view) ? view : root.id,
       off,
-      selected: hash.get('sel') || null,
+      selected: hash.get('sel') || null, // a node id, or a cable's linkKey
     };
   }
 
@@ -83,7 +96,7 @@
     else draw();
   }
 
-  // selecting a part only restyles the view in place (no redraw), and updates the URL without a history step
+  // selecting only restyles the view in place (no redraw), and updates the URL without a history step
   function select(id) {
     state = {...state, selected: id};
     history.replaceState(null, '', `#${hashOf(state)}`);
@@ -91,121 +104,104 @@
   }
 
   let state = readState();
-  let drawn = null; // the view on screen: {model, visibleEdges, boxes: id -> element, edges: [{edge, g}]}
+  let drawn = null; // the view on screen: {model, boxes: id -> element, cables: [{cable, elements}]}
 
   // ---------- what one view shows ----------
+  // items: the view's parts, and the outside ones as labels (key "out:<id>"); cables: the links with an end in it
   function viewModel(view) {
     const container = nodes.get(view);
     const items = new Map();
-    for (const node of childrenOf(view)) items.set(node.id, {id: node.id, node, box: node.box, ghost: false});
-    const edges = new Map();
+    for (const node of childrenOf(view)) items.set(node.id, {id: node.id, node, box: node.box});
+    const cables = [];
     const problems = [];
 
-    const addEdge = (a, b, link) => {
-      const key = [a, b].sort().join('|') + '|' + link.layer;
-      if (!edges.has(key)) edges.set(key, {a, b, layer: link.layer, links: [], fromSide: new Map()});
-      edges.get(key).links.push(link);
-      edges.get(key).fromSide.set(link, a); // a is always the side of link.from
+    const itemFor = (end, otherEnd) => {
+      const inside = childUnder(view, nodeOf(end));
+      if (inside) return inside;
+      if (!childUnder(view, nodeOf(otherEnd))) return null;
+      const id = childUnder(commonAncestor(view, nodeOf(end)), nodeOf(end));
+      const key = 'out:' + id;
+      if (!items.has(key)) {
+        const at = (container.outside || {})[id];
+        if (!at) problems.push(`no "outside" place for ${id}`);
+        const [x, y, w] = at || [W - 200, 60, 180];
+        items.set(key, {id: key, node: nodes.get(id), box: [x, y, w, 30], outside: true});
+      }
+      return key;
     };
 
     for (const link of data.links) {
-      const a = childUnder(view, link.from);
-      const b = childUnder(view, link.to);
-      if (a && b) {
-        if (a !== b) addEdge(a, b, link);
-        continue;
-      }
-      if (!a && !b) continue;
-      const outside = a ? link.to : link.from;
-      const ghostId = childUnder(commonAncestor(view, outside), outside);
-      if (!ghostId) continue;
-      const key = 'ghost:' + ghostId;
-      if (!items.has(key)) {
-        const box = (container.outside || {})[ghostId];
-        if (!box) problems.push(`no "outside" box for ${ghostId}`);
-        items.set(key, {id: key, node: nodes.get(ghostId), box, ghost: true, ends: new Set()});
-      }
-      items.get(key).ends.add(outside);
-      if (a) addEdge(a, key, link);
-      else addEdge(key, b, link);
+      const a = itemFor(link.from, link.to);
+      const b = itemFor(link.to, link.from);
+      if (!a || !b || a === b) continue;
+      cables.push({link, key: linkKey(link), a, b, lines: cableLines(link, view, items.get(a), items.get(b), problems)});
     }
-
-    // outside boxes without a position are stacked on the right, so the problem is visible but not fatal
-    let stack = 60;
-    for (const item of items.values()) {
-      if (!item.box) {
-        item.box = [W - 190, stack, 180, 44];
-        stack += 48;
-      }
-    }
-    return {container, items, edges: [...edges.values()], problems};
+    return {container, items, cables, problems};
   }
 
   // ---------- geometry ----------
-  const centre = (b) => [b[0] + b[2] / 2, b[1] + b[3] / 2];
-  const captionSub = (item) => (item.ghost ? ghostText(item) : item.node.sub);
-  const captionHeight = (item) => (captionSub(item) ? CAPTION_SUB : CAPTION);
-  // the rectangle lines attach to: a picture without its caption, otherwise the whole box
-  const anchorOf = (item) => {
-    const [x, y, w, h] = item.box;
-    return item.node.image ? [x, y, w, h - captionHeight(item)] : item.box;
-  };
-
-  // where the segment from `inside` (a point in box b) towards `toward` crosses the border of b
-  function exitPoint(b, inside, toward) {
-    const [x, y] = inside;
-    const dx = toward[0] - x;
-    const dy = toward[1] - y;
-    let t = 1;
-    if (dx > 0) t = Math.min(t, (b[0] + b[2] - x) / dx);
-    if (dx < 0) t = Math.min(t, (b[0] - x) / dx);
-    if (dy > 0) t = Math.min(t, (b[1] + b[3] - y) / dy);
-    if (dy < 0) t = Math.min(t, (b[1] - y) / dy);
-    return [x + dx * Math.max(t, 0), y + dy * Math.max(t, 0)];
+  const captionHeight = (node) => (node.sub ? CAPTION_SUB : CAPTION);
+  // where a part's picture is drawn: its box without the caption
+  function pictureBox(node) {
+    const [x, y, w, h] = node.box;
+    return [x, y, w, h - captionHeight(node)];
   }
 
-  function edgePoints(edge, model, offset) {
-    const boxA = anchorOf(model.items.get(edge.a));
-    const boxB = anchorOf(model.items.get(edge.b));
-    // a route is written from the link's `from` side; flip it when this edge runs the other way
-    let route = [];
-    for (const link of edge.links) {
-      const r = (link.route || {})[state.view];
-      if (r) {
-        route = edge.fromSide.get(link) === edge.a ? r : [...r].reverse();
-        break;
-      }
+  function connectorPoint(end, item) {
+    const connector = connectorOf(end);
+    if (!connector || item.outside || nodeOf(end) !== item.id) return null;
+    const [x, y, w, h] = pictureBox(item.node);
+    return [x + connector.at[0] * w, y + connector.at[1] * h];
+  }
+
+  const pinRow = (header, pin) => header.box[1] + PIN_TOP + Math.floor((pin - 1) / 2) * PIN_ROW;
+  const pinLabelX = (header, pin) => (pin % 2 ? header.box[0] : header.box[0] + header.box[2] - PIN_LABEL);
+
+  // from the last point of a wire to its pin; a pin of the far column is reached between two rows
+  function toPin(header, pin, last) {
+    const y = pinRow(header, pin);
+    const middle = header.box[0] + header.box[2] / 2;
+    const side = pin % 2 ? header.box[0] : header.box[0] + header.box[2];
+    if ((last[0] < middle) === Boolean(pin % 2)) return last[1] === y ? [[side, y]] : [[last[0], y], [side, y]];
+    const x = pinLabelX(header, pin) + PIN_LABEL / 2;
+    return [[last[0], y + PIN_ROW / 2], [x, y + PIN_ROW / 2], [x, y + 11]];
+  }
+
+  // the lines of a link in a view: [{points, color}], one, or one per wire on the 40-pin header
+  function cableLines(link, view, itemA, itemB, problems) {
+    const color = layers.get(link.layer).color;
+    if (link.wires && itemA.node.kind === 'header') {
+      return link.wires.map((wire) => {
+        const last = wire.path[wire.path.length - 1];
+        return {points: [...wire.path, ...toPin(itemA.node, wire.pin, last)], color: wire.color};
+      });
     }
-    const ca = centre(boxA);
-    const cb = centre(boxB);
-    const first = route[0] || cb;
-    const last = route[route.length - 1] || ca;
-    // shift parallel lines sideways, perpendicular to the first / last segment taken in the a -> b direction at
-    // both ends (taken from each end, the two shifts point opposite ways and the lines cross in the middle)
-    const shift = (p, from, to, b) => {
-      const len = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
-      const limit = Math.min(b[2], b[3]) / 2 - 4;
-      const o = Math.max(-limit, Math.min(limit, offset));
-      return [p[0] - ((to[1] - from[1]) / len) * o, p[1] + ((to[0] - from[0]) / len) * o];
-    };
-    const startInside = shift(ca, ca, first, boxA);
-    const endInside = shift(cb, last, cb, boxB);
-    const mid = route.map((p, i) => {
-      const prev = i === 0 ? ca : route[i - 1];
-      const next = i === route.length - 1 ? cb : route[i + 1];
-      const len = Math.hypot(next[0] - prev[0], next[1] - prev[1]) || 1;
-      return [p[0] - ((next[1] - prev[1]) / len) * offset, p[1] + ((next[0] - prev[0]) / len) * offset];
-    });
-    const start = leave(model.items.get(edge.a), boxA, startInside, mid[0] || endInside);
-    const end = leave(model.items.get(edge.b), boxB, endInside, mid[mid.length - 1] || startInside);
-    return [start, ...mid, end];
+    const points = [...((link.path || {})[view] || [])];
+    const start = connectorPoint(link.from, itemA);
+    const end = connectorPoint(link.to, itemB);
+    if (start) points.unshift(start);
+    if (end) points.push(end);
+    if (points.length < 2) {
+      problems.push(`no path for ${linkKey(link)}`);
+      const centre = (b) => [b[0] + b[2] / 2, b[1] + b[3] / 2];
+      return [{points: [centre(itemA.box), centre(itemB.box)], color}];
+    }
+    return [{points, color}];
   }
 
-  // a line leaving a picture downwards starts under its caption, so it does not cross the name
-  function leave(item, anchor, inside, toward) {
-    const point = exitPoint(anchor, inside, toward);
-    if (item.node.image && Math.abs(point[1] - (anchor[1] + anchor[3])) < 0.5) return exitPoint(item.box, inside, toward);
-    return point;
+  // an SVG path with rounded bends
+  function roundedPath(points) {
+    const toward = (from, to) => {
+      const len = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
+      const r = Math.min(CORNER, len / 2);
+      return [from[0] + ((to[0] - from[0]) * r) / len, from[1] + ((to[1] - from[1]) * r) / len];
+    };
+    const text = (p) => p.map((v) => v.toFixed(1)).join(' ');
+    let d = `M${text(points[0])}`;
+    for (let i = 1; i < points.length - 1; i += 1) {
+      d += `L${text(toward(points[i], points[i - 1]))}Q${text(points[i])} ${text(toward(points[i], points[i + 1]))}`;
+    }
+    return `${d}L${text(points[points.length - 1])}`;
   }
 
   // ---------- drawing helpers ----------
@@ -219,11 +215,18 @@
   }
 
   const layerOn = (id) => !state.off.has(id);
-  const edgeLabel = (edge) => {
-    const labels = [...new Set(edge.links.map((link) => link.label))];
-    const text = labels.length === 1 ? labels[0] : `${layers.get(edge.layer).label} ×${edge.links.length}`;
-    return text + (edge.links.some((link) => link.unverified) ? ' ?' : '');
-  };
+
+  // click or Enter
+  function onActivate(element, action) {
+    if (renderMode) return;
+    element.addEventListener('click', (event) => {
+      event.stopPropagation();
+      action();
+    });
+    element.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') action();
+    });
+  }
 
   // ---------- page skeleton ----------
   const main = document.getElementById('wiring-app');
@@ -258,7 +261,7 @@
     el(XHTML, 'p', {class: 'small-screen'}, header).textContent = 'This diagram needs a big screen: open it on a computer, '
       + 'or widen the window.';
     crumbs = el(XHTML, 'nav', {class: 'crumbs', 'aria-label': 'Where you are'}, header);
-    layerBar = el(XHTML, 'div', {class: 'layer-bar', role: 'group', 'aria-label': 'Layers'}, header);
+    layerBar = el(XHTML, 'div', {class: 'layer-bar', role: 'group', 'aria-label': 'Kinds of wiring'}, header);
     const layout = el(XHTML, 'div', {class: 'layout'}, main);
     figure = el(XHTML, 'div', {class: 'figure'}, layout);
     panel = el(XHTML, 'aside', {class: 'panel', 'aria-live': 'polite'}, layout);
@@ -277,9 +280,10 @@
     writeState({view, off: state.off, selected: selected || null});
   }
 
-  // show a node where it is a box: in its parent's view, selected
+  // show a node where it is drawn: in its parent's view, selected (a group: the view inside it)
   function reveal(id) {
-    if (nodes.get(id).parent === state.view) select(id);
+    if (isContainer(id)) goTo(id);
+    else if (nodes.get(id).parent === state.view) select(id);
     else goTo(nodes.get(id).parent, id);
   }
 
@@ -305,9 +309,12 @@
     }
   }
 
-  function drawLayerBar() {
+  // one button per kind of wiring the view has
+  function drawLayerBar(model) {
     layerBar.textContent = '';
-    for (const layer of data.layers) {
+    const present = data.layers.filter((layer) => model.cables.some((cable) => cable.link.layer === layer.id));
+    if (present.length < 2) return;
+    for (const layer of present) {
       const button = el(XHTML, 'button', {type: 'button', class: 'layer', 'aria-pressed': String(layerOn(layer.id))}, layerBar);
       button.style.setProperty('--layer', layer.color);
       el(XHTML, 'span', {class: 'swatch'}, button);
@@ -329,140 +336,34 @@
 
   // ---------- the picture ----------
   function drawFigure(model) {
+    const {container} = model;
+    const sameView = drawn && drawn.model.container === container;
     figure.textContent = '';
     const problems = [...model.problems];
-    const svg = el(SVG, 'svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', class: drawn && drawn.model.container === model.container ? '' : 'view'}, figure);
-    el(SVG, 'title', {}, svg).textContent = model.container.label;
-    const defs = el(SVG, 'defs', {}, svg);
-    const pattern = el(SVG, 'pattern', {id: 'ghost-hatch', width: 8, height: 8, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)'}, defs);
-    el(SVG, 'rect', {width: 8, height: 8, fill: '#f1f3f5'}, pattern);
-    el(SVG, 'line', {x1: 0, y1: 0, x2: 0, y2: 8, stroke: '#e3e6ea', 'stroke-width': 3}, pattern);
+    const svg = el(SVG, 'svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', class: sameView ? '' : 'view'}, figure);
+    el(SVG, 'title', {}, svg).textContent = container.label;
     el(SVG, 'rect', {width: W, height: H, fill: 'white', class: 'background'}, svg);
+    el(SVG, 'text', {x: 20, y: 34, class: 'view-title'}, svg).textContent = container.title || container.label;
+    if (container.note) el(SVG, 'text', {x: 20, y: 56, class: 'view-note'}, svg).textContent = container.note;
+    drawDecor(svg, container);
 
-    const title = el(SVG, 'text', {x: 20, y: 32, class: 'view-title'}, svg);
-    title.textContent = model.container.title || model.container.label;
-    const backdrop = model.container.backdrop;
-    if (backdrop) {
-      const [bx, by, bw, bh] = backdrop.box;
-      el(SVG, 'image', {href: backdrop.src, x: bx, y: by, width: bw, height: bh, preserveAspectRatio: 'xMidYMid meet', class: 'backdrop'}, svg);
-    }
-
-    // which items and edges are shown
-    const visibleEdges = model.edges.filter((edge) => layerOn(edge.layer));
-    const shown = new Set([...model.items.values()].filter((item) => !item.ghost).map((item) => item.id));
-    for (const edge of visibleEdges) {
-      shown.add(edge.a);
-      shown.add(edge.b);
-    }
-    drawn = {model, visibleEdges, boxes: new Map(), edges: []};
-
-    // parallel lines: edges between the same two boxes get side offsets
-    const pairs = new Map();
-    for (const edge of visibleEdges) {
-      const key = [edge.a, edge.b].sort().join('|');
-      if (!pairs.has(key)) pairs.set(key, []);
-      pairs.get(key).push(edge);
-    }
-    const order = data.layers.map((layer) => layer.id);
-    for (const group of pairs.values()) {
-      group.sort((x, y) => order.indexOf(x.layer) - order.indexOf(y.layer));
-      group.forEach((edge, i) => {
-        // keep the sign stable whichever way round the pair was stored
-        const sign = edge.a < edge.b ? 1 : -1;
-        edge.offset = sign * (i - (group.length - 1) / 2) * GAP;
-        edge.labelT = (i + 1) / (group.length + 1); // spread the labels of parallel lines along them
-      });
-    }
-
-    // parts of a backdrop picture point at their place on it, like the manuals' interface pages
-    const pointerLayer = el(SVG, 'g', {class: 'pointers'}, svg);
-    for (const item of model.items.values()) {
-      if (item.ghost || !item.node.pointer) continue;
-      const target = item.node.pointer;
-      const from = exitPoint(anchorOf(item), centre(anchorOf(item)), target);
-      el(SVG, 'line', {x1: from[0], y1: from[1], x2: target[0], y2: target[1]}, pointerLayer);
-      el(SVG, 'circle', {cx: target[0], cy: target[1], r: 3.5}, pointerLayer);
-    }
-    const lineLayer = el(SVG, 'g', {class: 'lines'}, svg);
     const boxLayer = el(SVG, 'g', {class: 'boxes'}, svg);
-    const labelLayer = el(SVG, 'g', {class: 'edge-labels'}, svg);
-    const labelBoxes = [];
+    const cableLayer = el(SVG, 'g', {class: 'cables'}, svg);
+    const labelLayer = el(SVG, 'g', {class: 'cable-labels'}, svg);
+    drawn = {model, boxes: new Map(), cables: []};
+    const rects = {items: [], captions: [], labels: []}; // what is where, for checkLayout
 
-    for (const edge of visibleEdges) {
-      const layer = layers.get(edge.layer);
-      const points = edgePoints(edge, model, edge.offset);
-      const dashed = edge.links.some((link) => link.unverified);
-      const g = el(SVG, 'g', {class: 'edge', tabindex: renderMode ? null : 0}, lineLayer);
-      drawn.edges.push({edge, g});
-      const d = points.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ');
-      el(SVG, 'polyline', {points: d, class: 'hit'}, g);
-      el(SVG, 'polyline', {points: d, fill: 'none', stroke: layer.color, 'stroke-width': 2.4,
-        'stroke-dasharray': dashed ? '7 5' : null, 'stroke-linejoin': 'round', class: 'line'}, g);
-      if (!renderMode) {
-        const open = () => showEdge(edge, model);
-        g.addEventListener('click', (event) => {
-          event.stopPropagation();
-          open();
-        });
-        g.addEventListener('keydown', (event) => {
-          if (event.key === 'Enter') open();
-        });
-      }
-
-      // label on the longest segment, or where the link says
-      let at = null;
-      for (const link of edge.links) {
-        if ((link.labelAt || {})[state.view]) at = link.labelAt[state.view];
-      }
-      if (!at) {
-        let best = 0;
-        for (let i = 1; i < points.length; i += 1) {
-          const [p, q] = [points[i - 1], points[i]];
-          const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
-          if (len > best) {
-            best = len;
-            // measured from the same end for every line of a pair, so the spread labels do not meet
-            const t = edge.a < edge.b ? edge.labelT : 1 - edge.labelT;
-            at = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
-          }
-        }
-      }
-      const text = el(SVG, 'text', {x: at[0], y: at[1] + 4, class: 'edge-label', fill: layer.text || layer.color}, labelLayer);
-      drawn.edges.push({edge, g: text});
-      text.textContent = edgeLabel(edge);
-      labelBoxes.push({text, edge});
-    }
-
+    const cables = model.cables.filter((cable) => layerOn(cable.link.layer));
+    const wired = new Set(cables.flatMap((cable) => [cable.a, cable.b]));
     for (const item of model.items.values()) {
-      if (!shown.has(item.id)) continue;
-      drawBox(boxLayer, item, problems);
+      if (item.outside && !wired.has(item.id)) continue;
+      drawItem(boxLayer, item, problems, rects);
     }
+    for (const cable of cables) drawCable(cableLayer, labelLayer, cable, rects);
+    if (container.legend !== false) drawLegend(svg, cables, problems);
 
-    drawLegend(svg, visibleEdges, problems);
-
-    // layout checks (after layout, so sizes are real)
-    const rects = [...model.items.values()].filter((item) => shown.has(item.id)).map((item) => ({id: item.id, b: item.box}));
-    const overlap = (p, q) => p[0] < q[0] + q[2] && q[0] < p[0] + p[2] && p[1] < q[1] + q[3] && q[1] < p[1] + p[3];
-    rects.forEach((r, i) => {
-      const [x, y, w, h] = r.b;
-      if (x < 0 || y < 44 || x + w > W || y + h > H - 30) problems.push(`${r.id} outside the drawing area`);
-      for (const other of rects.slice(i + 1)) if (overlap(r.b, other.b)) problems.push(`${r.id} overlaps ${other.id}`);
-    });
-    labelBoxes.forEach(({text, edge}, i) => {
-      const bb = text.getBBox();
-      const b = [bb.x, bb.y, bb.width, bb.height];
-      for (const r of rects) {
-        if (overlap(b, r.b)) problems.push(`label "${text.textContent}" covers ${r.id}`);
-      }
-      for (const other of labelBoxes.slice(i + 1)) {
-        const ob = other.text.getBBox();
-        if (overlap(b, [ob.x, ob.y, ob.width, ob.height])) problems.push(`labels "${text.textContent}" and "${other.text.textContent}" overlap`);
-      }
-      if (b[0] < 0 || b[0] + b[2] > W) problems.push(`label "${text.textContent}" off the drawing`);
-      void edge;
-    });
-    document.body.dataset.problems = problems.join('; ');
-
+    checkLayout(model, cables, rects, problems);
+    document.body.dataset.problems = [...new Set(problems)].join('; ');
     if (!renderMode) {
       svg.addEventListener('click', () => {
         if (state.selected) select(null);
@@ -471,51 +372,40 @@
     applySelection();
   }
 
-  // the selected part is highlighted, what it is not connected to fades
-  function applySelection() {
-    if (!drawn) return;
-    const {model, visibleEdges} = drawn;
-    const key = state.selected && model.items.has(state.selected) ? state.selected : null;
-    const touches = (edge) => !key || edge.a === key || edge.b === key;
-    for (const {edge, g} of drawn.edges) g.classList.toggle('dim', !touches(edge));
-    for (const [id, g] of drawn.boxes) {
-      const connected = !key || key === id || visibleEdges.some((edge) => touches(edge) && (edge.a === id || edge.b === id));
-      g.classList.toggle('selected', key === id);
-      g.classList.toggle('dim', !connected);
+  // pictures that are not parts: the whole robot, where the header is on its board
+  function drawDecor(svg, container) {
+    const g = el(SVG, 'g', {class: 'decor'}, svg);
+    if (container.frame) {
+      const [x, y, w, h] = container.frame.box;
+      el(SVG, 'rect', {x, y, width: w, height: h, rx: 16, class: 'robot-frame'}, g);
+      el(SVG, 'text', {x: x + 18, y: y + 32, class: 'frame-title'}, g).textContent = container.frame.label;
     }
-    showView(model);
+    for (const {src, box, caption, mark} of container.decor || []) {
+      const [x, y, w, h] = box;
+      el(SVG, 'image', {href: src, x, y, width: w, height: h, preserveAspectRatio: 'xMidYMid meet'}, g);
+      if (mark) el(SVG, 'rect', {x: mark[0], y: mark[1], width: mark[2], height: mark[3], rx: 4, class: 'mark'}, g);
+      if (caption) el(SVG, 'text', {x: x + w / 2, y: y + h + 18, class: 'decor-caption'}, g).textContent = caption;
+    }
   }
 
-  function drawBox(parent, item, problems) {
-    const node = item.node;
-    const container = !item.ghost && isContainer(node.id);
-    const classes = ['box', `kind-${node.kind || 'device'}`];
-    if (item.ghost) classes.push('ghost');
-    if (container) classes.push('container');
-    if (node.unverified) classes.push('unverified');
-    if (node.image) classes.push('picture');
-    const g = el(SVG, 'g', {class: classes.join(' '), tabindex: renderMode ? null : 0}, parent);
+  function drawItem(parent, item, problems, rects) {
+    const {node} = item;
+    const container = isContainer(node.id);
+    const kind = item.outside ? 'outside' : container ? 'group' : node.kind || 'part';
+    const g = el(SVG, 'g', {class: `box ${kind}`, tabindex: renderMode ? null : 0}, parent);
     drawn.boxes.set(item.id, g);
-    if (node.image) {
-      drawPicture(g, item, container, problems);
-    } else {
-      drawTextBox(g, item, container, problems);
-    }
-    if (renderMode) return;
-    const activate = () => {
-      if (item.ghost) reveal(node.id);
-      else if (container) goTo(node.id);
+    rects.items.push({id: item.id, box: item.box});
+    if (item.outside) drawOutside(g, item, problems);
+    else if (container) drawGroup(g, node, problems);
+    else if (node.kind === 'header') drawHeader(g, node);
+    else drawPart(g, node, problems, rects);
+
+    onActivate(g, () => {
+      if (item.outside || container) reveal(node.id);
       else select(state.selected === item.id ? null : item.id);
-    };
-    g.addEventListener('click', (event) => {
-      event.stopPropagation();
-      activate();
     });
-    g.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') activate();
-    });
-    // a part you can only select shows its details when clicked; one you go into (or to) also on pointing
-    if (item.ghost || container) {
+    // a part shows its details when clicked; one that a click goes into (or to) shows them on pointing
+    if (!renderMode && (item.outside || container)) {
       g.addEventListener('mouseenter', () => {
         if (!state.selected) showNode(item);
       });
@@ -525,87 +415,232 @@
     }
   }
 
-  function ghostText(item) {
-    const ends = [...item.ends].filter((id) => id !== item.node.id);
-    if (ends.length === 0) return '';
-    return ends.length <= 2 ? '→ ' + ends.map((id) => nodes.get(id).label).join(', ') : `→ ${ends.length} parts inside`;
-  }
-
-  function drawPicture(g, item, container, problems) {
-    const node = item.node;
-    const [x, y, w, h] = item.box;
-    const capH = captionHeight(item);
+  function drawPart(g, node, problems, rects) {
+    const [x, y, w, h] = node.box;
+    const [, , pw, ph] = pictureBox(node);
     el(SVG, 'rect', {x: x - 6, y: y - 6, width: w + 12, height: h + 12, rx: 12, class: 'frame'}, g);
-    el(SVG, 'image', {href: node.image, x, y, width: w, height: h - capH, preserveAspectRatio: 'xMidYMid meet', class: 'art'}, g);
-    const fo = el(SVG, 'foreignObject', {x: x - 20, y: y + h - capH, width: w + 40, height: capH}, g);
-    const div = el(XHTML, 'div', {class: 'caption'}, fo);
-    el(XHTML, 'b', {}, div).textContent = node.label + (node.unverified ? ' ?' : '');
-    const sub = captionSub(item);
-    if (sub) el(XHTML, 'span', {}, div).textContent = sub;
-    if (container) {
-      const badge = el(SVG, 'g', {class: 'open-badge'}, g);
-      el(SVG, 'rect', {x: x + w - 52, y: y - 2, width: 56, height: 22, rx: 11}, badge);
-      el(SVG, 'text', {x: x + w - 24, y: y + 13}, badge).textContent = 'open ›';
+    const flip = node.flip ? `translate(${2 * x + pw} 0) scale(-1 1)` : null; // the picture mirrored left to right
+    el(SVG, 'image', {href: node.image, x, y, width: pw, height: ph, preserveAspectRatio: 'xMidYMid meet', transform: flip}, g);
+    const cx = node.captionX || x + w / 2; // moved where cables leave the picture downwards
+    const label = el(SVG, 'text', {x: cx, y: y + ph + 16, class: 'caption'}, g);
+    label.textContent = node.label;
+    let width = label.getComputedTextLength();
+    if (node.sub) {
+      const sub = el(SVG, 'text', {x: cx, y: y + ph + 32, class: 'caption-sub'}, g);
+      sub.textContent = node.sub;
+      width = Math.max(width, sub.getComputedTextLength());
     }
-    if (div.scrollHeight > capH + 1 || div.scrollWidth > w + 41) problems.push(`caption of ${item.id} does not fit`);
+    rects.captions.push({id: node.id, box: [cx - width / 2, y + ph + 3, width, h - ph - 5]});
   }
 
-  function drawTextBox(g, item, container, problems) {
-    const node = item.node;
+  // a part with parts inside: small pictures of them in a frame
+  function drawGroup(g, node, problems) {
+    const [x, y, w, h] = node.box;
+    el(SVG, 'rect', {x, y, width: w, height: h, rx: 12, class: 'frame'}, g);
+    const title = el(SVG, 'text', {x: x + 14, y: y + 23, class: 'group-title'}, g);
+    title.textContent = node.label;
+    const badge = el(SVG, 'g', {class: 'open-badge'}, g);
+    const rect = el(SVG, 'rect', {y: y + 7, height: 22, rx: 11}, badge);
+    const text = el(SVG, 'text', {y: y + 22.5}, badge);
+    text.textContent = node.open || 'open ›';
+    const width = text.getComputedTextLength() + 20;
+    rect.setAttribute('x', x + w - width - 8);
+    rect.setAttribute('width', width);
+    text.setAttribute('x', x + w - width / 2 - 8);
+    if (title.getComputedTextLength() + width + 34 > w) problems.push(`title of ${node.id} does not fit`);
+    for (const {src, box, label} of node.thumbs) {
+      const [tx, ty, tw, th] = [x + box[0], y + box[1], box[2], box[3]];
+      el(SVG, 'image', {href: src, x: tx, y: ty, width: tw, height: th, preserveAspectRatio: 'xMidYMid meet'}, g);
+      if (label) el(SVG, 'text', {x: tx + tw / 2, y: ty + th + 15, class: 'thumb-label'}, g).textContent = label;
+      if (box[0] < 0 || box[1] < 30 || box[0] + tw > w || box[1] + th + (label ? 18 : 0) > h) problems.push(`thumb ${src} leaves ${node.id}`);
+    }
+  }
+
+  function drawOutside(g, item, problems) {
     const [x, y, w, h] = item.box;
-    if (container) el(SVG, 'rect', {x: x + 5, y: y + 5, width: w, height: h, rx: 7, class: 'stack'}, g);
-    el(SVG, 'rect', {x, y, width: w, height: h, rx: 7, class: 'frame'}, g);
-    const fo = el(SVG, 'foreignObject', {x, y, width: w, height: h}, g);
-    const div = el(XHTML, 'div', {class: 'box-text'}, fo);
-    el(XHTML, 'b', {}, div).textContent = node.label + (node.unverified ? ' ?' : '');
-    if (item.ghost) {
-      const text = ghostText(item);
-      if (text) el(XHTML, 'span', {}, div).textContent = text;
-    } else if (node.detail) {
-      el(XHTML, 'span', {}, div).textContent = node.detail;
-    }
-    if (container) el(XHTML, 'em', {class: 'open'}, div).textContent = 'open ›';
-    if (div.scrollHeight > h + 1 || div.scrollWidth > w + 1) problems.push(`text of ${item.id} does not fit`);
+    el(SVG, 'rect', {x, y, width: w, height: h, rx: h / 2, class: 'frame'}, g);
+    const text = el(SVG, 'text', {x: x + w / 2, y: y + h / 2 + 4.5}, g);
+    text.textContent = item.node.outsideLabel || item.node.label;
+    if (text.getComputedTextLength() > w - 16) problems.push(`text of ${item.id} does not fit`);
   }
 
-  function drawLegend(svg, visibleEdges, problems) {
-    const present = data.layers.filter((layer) => visibleEdges.some((edge) => edge.layer === layer.id));
+  const PIN_COLORS = [[/^GND$/, '#343a40'], [/^5 V$/, '#c92a2a'], [/^3\.3 V$/, '#d9730d'], [/^I2C/, '#2b8a3e'],
+    [/^GPIO$/, '#9c36b5'], [/^PWM$/, '#5f3dc4'], [/./, '#868e96']];
+
+  // the 40-pin header, every pin with its function; pins without a wire are faded
+  function drawHeader(g, node) {
+    const [x, y, w, h] = node.box;
+    const wired = new Set(data.links.flatMap((link) => (link.wires || []).map((wire) => wire.pin)));
+    el(SVG, 'rect', {x: x + 82, y, width: w - 164, height: h, rx: 8, class: 'strip'}, g);
+    node.functions.forEach((name, i) => {
+      const pin = i + 1;
+      const cy = pinRow(node, pin);
+      const cx = x + w / 2 + (pin % 2 ? -23 : 23);
+      const lx = pinLabelX(node, pin);
+      const row = el(SVG, 'g', {class: wired.has(pin) ? 'pin wired' : 'pin'}, g);
+      el(SVG, 'rect', {x: cx - 14, y: cy - 13, width: 28, height: 26, rx: 4, class: 'pad'}, row);
+      el(SVG, 'text', {x: cx, y: cy + 5, class: 'pin-number'}, row).textContent = pin;
+      el(SVG, 'rect', {x: lx, y: cy - 11, width: PIN_LABEL, height: 22, rx: 4, fill: PIN_COLORS.find(([re]) => re.test(name))[1]}, row);
+      el(SVG, 'text', {x: lx + PIN_LABEL / 2, y: cy + 4.5, class: 'pin-function'}, row).textContent = name;
+    });
+  }
+
+  // each line on a white halo, so crossings read as one cable over the other, with a dot at both ends
+  function drawCable(cableLayer, labelLayer, cable, rects) {
+    const {link, lines} = cable;
+    const g = el(SVG, 'g', {class: 'cable', tabindex: renderMode ? null : 0}, cableLayer);
+    el(SVG, 'title', {}, g).textContent = `${endName(link.from)} ↔ ${endName(link.to)}: ${link.label}`;
+    const elements = [g];
+    for (const {points, color} of lines) {
+      const d = roundedPath(points);
+      el(SVG, 'path', {d, class: 'hit'}, g);
+      el(SVG, 'path', {d, class: 'halo'}, g);
+      el(SVG, 'path', {d, class: 'line', stroke: color, 'stroke-dasharray': link.unverified ? '7 6' : null}, g);
+      for (const [cx, cy] of [points[0], points[points.length - 1]]) el(SVG, 'circle', {cx, cy, r: 4.5, fill: color}, g);
+    }
+    const act = () => select(state.selected === cable.key ? null : cable.key);
+    onActivate(g, act);
+
+    // the label: in the middle of the longest stretch, or where the link says; wires on the header need none
+    const at = (link.labelAt || {})[state.view];
+    if (!link.wires && at !== null) {
+      const {points, color} = lines[0];
+      let best = -1;
+      let middle = at;
+      for (let i = 1; !at && i < points.length; i += 1) {
+        const [p, q] = [points[i - 1], points[i]];
+        const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (len > best) {
+          best = len;
+          middle = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+        }
+      }
+      const pill = el(SVG, 'g', {class: 'cable-label'}, labelLayer);
+      const rect = el(SVG, 'rect', {y: middle[1] - 10, height: 20, rx: 10, stroke: color}, pill);
+      const text = el(SVG, 'text', {x: middle[0], y: middle[1] + 4.3}, pill);
+      text.textContent = link.label + (link.unverified ? ' ?' : '');
+      const width = text.getComputedTextLength() + 16;
+      rect.setAttribute('x', middle[0] - width / 2);
+      rect.setAttribute('width', width);
+      rects.labels.push({id: cable.key, text: link.label, box: [middle[0] - width / 2, middle[1] - 10, width, 20]});
+      onActivate(pill, act);
+      elements.push(pill);
+    }
+    drawn.cables.push({cable, elements});
+  }
+
+  function drawLegend(svg, cables, problems) {
     const g = el(SVG, 'g', {class: 'legend'}, svg);
     let x = 20;
-    const y = H - 14;
-    for (const layer of present) {
+    const y = H - 12;
+    for (const layer of data.layers) {
+      if (!cables.some((cable) => cable.link.layer === layer.id)) continue;
       el(SVG, 'line', {x1: x, y1: y - 4, x2: x + 22, y2: y - 4, stroke: layer.color, 'stroke-width': 3}, g);
       const text = el(SVG, 'text', {x: x + 28, y}, g);
       text.textContent = layer.label;
       x += 28 + text.getComputedTextLength() + 18;
     }
     if (x > W) problems.push('the legend is wider than the drawing');
-    // the key for dashed lines sits top right, where there is always room
-    if (visibleEdges.some((edge) => edge.links.some((link) => link.unverified))) {
-      const text = el(SVG, 'text', {x: W - 20, y: 30, 'text-anchor': 'end'}, g);
-      text.textContent = 'dashed, ?: not confirmed';
-      const left = W - 20 - text.getComputedTextLength() - 8;
-      el(SVG, 'line', {x1: left - 22, y1: 26, x2: left, y2: 26, stroke: '#555', 'stroke-width': 2.4, 'stroke-dasharray': '7 5'}, g);
+  }
+
+  // ---------- layout checks: what makes a view unreadable or wrong is reported, render_slides.py fails on it ----------
+  function checkLayout(model, cables, rects, problems) {
+    const overlap = (p, q, m = 0) => p[0] < q[0] + q[2] - m && q[0] < p[0] + p[2] - m && p[1] < q[1] + q[3] - m && q[1] < p[1] + p[3] - m;
+    const near = ([px, py], [x, y, w, h], m) => px >= x - m && px <= x + w + m && py >= y - m && py <= y + h + m;
+    // a stretch of cable as a thin rectangle (the paths are horizontal and vertical stretches)
+    const stretches = ({points}) => points.slice(1).map((q, i) => {
+      const p = points[i];
+      return [Math.min(p[0], q[0]) - 1.5, Math.min(p[1], q[1]) - 1.5, Math.abs(p[0] - q[0]) + 3, Math.abs(p[1] - q[1]) + 3];
+    });
+    const bottom = model.container.legend === false ? H : H - 26;
+
+    rects.items.forEach(({id, box}, i) => {
+      const [x, y, w, h] = box;
+      if (x < 0 || y < 40 || x + w > W || y + h > bottom) problems.push(`${id} outside the drawing area`);
+      for (const other of rects.items.slice(i + 1)) if (overlap(box, other.box)) problems.push(`${id} overlaps ${other.id}`);
+    });
+    const parts = cables.map((cable) => ({cable, stretches: cable.lines.map(stretches)}));
+    for (const {cable, stretches: lines} of parts) {
+      cable.lines.forEach(({points}, n) => {
+        for (const [key, point] of [[cable.a, points[0]], [cable.b, points[points.length - 1]]]) {
+          const at = cable.link.wires && key === cable.a ? points[points.length - 1] : cable.link.wires ? points[0] : point;
+          if (!near(at, model.items.get(key).box, 8)) problems.push(`cable ${cable.key} does not reach ${key}`);
+        }
+        for (let i = 1; i < points.length; i += 1) {
+          if (points[i][0] !== points[i - 1][0] && points[i][1] !== points[i - 1][1]
+            && Math.min(Math.abs(points[i][0] - points[i - 1][0]), Math.abs(points[i][1] - points[i - 1][1])) > 1) {
+            problems.push(`cable ${cable.key} has a slanted stretch`);
+          }
+        }
+        for (const s of lines[n]) {
+          for (const item of rects.items) {
+            if (item.id !== cable.a && item.id !== cable.b && overlap(s, item.box, 2)) problems.push(`cable ${cable.key} crosses ${item.id}`);
+          }
+          for (const caption of rects.captions) if (overlap(s, caption.box, 2)) problems.push(`cable ${cable.key} crosses the name of ${caption.id}`);
+        }
+      });
     }
+    // two cables on top of each other, side by side closer than their halos
+    const all = parts.flatMap(({cable, stretches: lines}) => lines.flat().map((s) => ({key: cable.key, s})));
+    all.forEach((p, i) => {
+      for (const q of all.slice(i + 1)) {
+        const flat = (r) => r[2] > r[3];
+        if (p.key === q.key || flat(p.s) !== flat(q.s)) continue;
+        const grown = [p.s[0] - 3, p.s[1] - 3, p.s[2] + 6, p.s[3] + 6];
+        const shared = flat(p.s) ? Math.min(p.s[0] + p.s[2], q.s[0] + q.s[2]) - Math.max(p.s[0], q.s[0])
+          : Math.min(p.s[1] + p.s[3], q.s[1] + q.s[3]) - Math.max(p.s[1], q.s[1]);
+        if (shared > 12 && overlap(grown, q.s)) problems.push(`cables ${p.key} and ${q.key} run on top of each other`);
+      }
+    });
+    rects.labels.forEach((label, i) => {
+      const [x, , w] = label.box;
+      if (x < 0 || x + w > W) problems.push(`label "${label.text}" off the drawing`);
+      for (const other of rects.labels.slice(i + 1)) if (overlap(label.box, other.box)) problems.push(`labels "${label.text}" and "${other.text}" overlap`);
+      for (const item of rects.items) if (overlap(label.box, item.box, 2)) problems.push(`label "${label.text}" covers ${item.id}`);
+      for (const {key, s} of all) if (key !== label.id && overlap(label.box, s, 1)) problems.push(`label "${label.text}" covers cable ${key}`);
+    });
+  }
+
+  // the selected part or cable stays, what it is not connected to fades
+  function applySelection() {
+    if (!drawn) return;
+    const {model, boxes, cables} = drawn;
+    const chosen = cables.find(({cable}) => cable.key === state.selected);
+    const part = !chosen && boxes.has(state.selected) ? state.selected : null;
+    const kept = (cable) => (chosen ? cable === chosen.cable : !part || cable.a === part || cable.b === part);
+    const lit = new Set(cables.filter(({cable}) => kept(cable)).flatMap(({cable}) => [cable.a, cable.b]));
+    for (const {cable, elements} of cables) {
+      for (const element of elements) {
+        element.classList.toggle('dim', !kept(cable));
+        element.classList.toggle('selected', Boolean(chosen) && cable === chosen.cable);
+      }
+    }
+    for (const [id, g] of boxes) {
+      g.classList.toggle('selected', id === part);
+      g.classList.toggle('dim', Boolean(chosen || part) && id !== part && !lit.has(id));
+    }
+    if (chosen) showCable(chosen.cable);
+    else if (part) showNode(model.items.get(part));
+    else showView(model);
   }
 
   // ---------- details panel ----------
   function linkRow(list, link, from) {
-    const other = link.from === from ? link.to : link.from;
-    const layer = layers.get(link.layer);
     const li = el(XHTML, 'li', {}, list);
-    const swatch = el(XHTML, 'span', {class: 'swatch'}, li);
-    swatch.style.background = layer.color;
+    el(XHTML, 'span', {class: 'swatch'}, li).style.background = layers.get(link.layer).color;
     if (from) {
+      const other = link.from === from ? link.to : link.from;
+      const own = connectorOf(from);
+      if (own) li.append(`${own.label} → `);
       const a = el(XHTML, 'a', {href: '#'}, li);
-      a.textContent = nodes.get(other).label;
+      a.textContent = endName(other);
       a.addEventListener('click', (event) => {
         event.preventDefault();
-        reveal(other);
+        reveal(nodeOf(other));
       });
       li.append(`: ${link.label}`);
     } else {
-      li.append(`${nodes.get(link.from).label} ↔ ${nodes.get(link.to).label}: ${link.label}`);
+      li.append(`${endName(link.from)} ↔ ${endName(link.to)}: ${link.label}`);
     }
     if (link.info) el(XHTML, 'div', {class: 'info'}, li).textContent = link.info;
     if (link.unverified) el(XHTML, 'div', {class: 'question'}, li).textContent = 'Not confirmed: ' + link.unverified;
@@ -618,7 +653,6 @@
     if (where) el(XHTML, 'p', {class: 'where'}, panel).textContent = where;
     if (node.detail) el(XHTML, 'p', {}, panel).textContent = node.detail;
     if (node.info) el(XHTML, 'p', {}, panel).textContent = node.info;
-    if (node.unverified) el(XHTML, 'p', {class: 'question'}, panel).textContent = 'Not confirmed: ' + node.unverified;
     if (node.question) el(XHTML, 'p', {class: 'question'}, panel).textContent = 'To check: ' + node.question;
     if (node.page) {
       const p = el(XHTML, 'p', {}, panel);
@@ -632,43 +666,49 @@
     panel.textContent = '';
     const node = item.node;
     nodeText(node);
+    const connectors = Object.values(node.connectors || {}).filter((connector) => connector.detail);
+    if (connectors.length) {
+      el(XHTML, 'h3', {}, panel).textContent = 'Connectors';
+      const list = el(XHTML, 'ul', {class: 'links'}, panel);
+      for (const connector of connectors) {
+        const li = el(XHTML, 'li', {}, list);
+        el(XHTML, 'b', {}, li).textContent = connector.label;
+        li.append(`: ${connector.detail}`);
+      }
+    }
     const inside = new Set(data.nodes.filter((n) => pathOf(n.id).includes(node.id)).map((n) => n.id));
-    const links = data.links.filter((link) => inside.has(link.from) !== inside.has(link.to));
+    const links = data.links.filter((link) => inside.has(nodeOf(link.from)) !== inside.has(nodeOf(link.to)));
     if (links.length) {
       el(XHTML, 'h3', {}, panel).textContent = isContainer(node.id) ? 'Connections leaving it' : 'Connections';
       const list = el(XHTML, 'ul', {class: 'links'}, panel);
-      for (const link of links) linkRow(list, link, inside.has(link.from) ? link.from : link.to);
+      for (const link of links) linkRow(list, link, inside.has(nodeOf(link.from)) ? link.from : link.to);
     }
-    if (item.ghost) el(XHTML, 'p', {class: 'hint'}, panel).textContent = 'Outside this view: click it to go there.';
+    if (item.outside) el(XHTML, 'p', {class: 'hint'}, panel).textContent = 'Outside this view: click it to go there.';
     else if (isContainer(node.id)) el(XHTML, 'p', {class: 'hint'}, panel).textContent = 'Click it to see inside.';
   }
 
-  function showEdge(edge, model) {
+  function showCable(cable) {
+    if (renderMode || !panel) return;
     panel.textContent = '';
-    const layer = layers.get(edge.layer);
-    el(XHTML, 'h2', {}, panel).textContent = `${layer.label}: ${model.items.get(edge.a).node.label} ↔ ${model.items.get(edge.b).node.label}`;
-    const list = el(XHTML, 'ul', {class: 'links'}, panel);
-    for (const link of edge.links) linkRow(list, link, null);
+    const {link} = cable;
+    el(XHTML, 'h2', {}, panel).textContent = `${layers.get(link.layer).label}: ${link.label}`;
+    linkRow(el(XHTML, 'ul', {class: 'links'}, panel), link, null);
   }
 
   function showView(model) {
     if (renderMode || !panel) return;
-    if (state.selected && model.items.has(state.selected)) {
-      showNode(model.items.get(state.selected));
-      return;
-    }
     panel.textContent = '';
     nodeText(model.container);
-    el(XHTML, 'p', {class: 'hint'}, panel).textContent = 'Click a part or a line for its details, a part marked "open" '
-      + 'to go inside. Grey parts are outside this view: click one to go there.';
+    el(XHTML, 'p', {class: 'hint'}, panel).textContent = 'Click a part or a cable for its details, a part marked "open" '
+      + 'to go inside. Grey labels are outside this view: click one to go there.';
   }
 
   function drawQuestions() {
     questions.textContent = '';
     const open = [
-      ...data.nodes.filter((node) => node.unverified || node.question).map((node) => ({node, text: node.unverified || node.question})),
+      ...data.nodes.filter((node) => node.question).map((node) => ({id: node.id, name: node.label, text: node.question})),
       ...data.links.filter((link) => link.unverified || link.question)
-        .map((link) => ({node: nodes.get(link.to), text: link.unverified || link.question, link})),
+        .map((link) => ({id: nodeOf(link.to), name: `${endName(link.from)} → ${endName(link.to)}`, text: link.unverified || link.question})),
     ];
     if (!open.length) return;
     el(XHTML, 'h2', {}, questions).textContent = `Not confirmed yet (${open.length})`;
@@ -676,10 +716,10 @@
     for (const entry of open) {
       const li = el(XHTML, 'li', {}, list);
       const a = el(XHTML, 'a', {href: '#'}, li);
-      a.textContent = entry.link ? `${nodes.get(entry.link.from).label} → ${nodes.get(entry.link.to).label}` : entry.node.label;
+      a.textContent = entry.name;
       a.addEventListener('click', (event) => {
         event.preventDefault();
-        reveal(entry.node.id);
+        reveal(entry.id);
         window.scrollTo({top: 0, behavior: 'smooth'});
       });
       li.append(': ' + entry.text);
@@ -690,11 +730,10 @@
     const model = viewModel(state.view);
     if (!renderMode) {
       drawCrumbs();
-      drawLayerBar();
+      drawLayerBar(model);
       document.title = `${model.container.label} - ${data.title}`;
     }
     drawFigure(model);
-    showView(model);
   }
 
   buildPage();
