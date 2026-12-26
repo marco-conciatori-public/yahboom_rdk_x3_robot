@@ -97,14 +97,15 @@ that cover something; parts that overlap or leave the drawing.
 
 Pictures (`images/wiring/`, transparent background, about twice the size they are drawn at):
 - cut out of the Yahboom manuals (robot kit, arm kit), numbered markers painted out: `arm_board`, `camera`,
-  `cooling_hat`, `motors`, `ps2_pad`, `ps2_receiver`, `rdk_x3`, `rosmaster`, `usb_hub`;
+  `cooling_hat`, `ps2_pad`, `ps2_receiver`, `rdk_x3`, `rosmaster`, `usb_hub`;
 - makers' and shops' product pictures: `arm`, `button_2_pin`, `coral`, `jetson_nano`, `led_3_pin`, `lidar`, `oled`,
-  `quest`, `respeaker`, `usb_camera` (InnoMaker U20-16MP-AF), `lipo_2s` and `lipo_3s` (Zeee, the packs in use);
+  `quest`, `respeaker`, `usb_camera` (InnoMaker U20-16MP-AF), `lipo_2s` and `lipo_3s` (Zeee, the packs in use). `lidar` and `coral`
+  are mirrored so their connectors face the hub board (the Coral logo turned back);
 - the same kind of thing, not the very model: `speaker` (Visaton DL 8), `router` (TP-Link Archer C80), `led_bar`
-  (DFRobot FIT0876), `laptop` (rawpixel, CC0);
-- `mantis`: Marco's photo of the robot, background removed; `touch_screen`: the panel's own eyes (`panel/eyes.py` of the
-  voice repo) and `phone`: a screenshot of the app, both in a plain frame; `mosfet.svg`: drawn by Claude from Marco's
-  photo of the module.
+  (DFRobot FIT0876), `laptop` (rawpixel, CC0), `wheels` (from the website's picture of mecanum wheels);
+- `mantis`: Marco's photo of the robot, background removed; `touch_screen`: the panel app's Controls page, drawn by its
+  own code (`panel/panel_app.py` of the voice repo) with sample values, and `phone`: a screenshot of the
+  app, both in a plain frame; `mosfet.svg`: drawn by Claude from Marco's photo of the module.
 
 ## Used by the website
 

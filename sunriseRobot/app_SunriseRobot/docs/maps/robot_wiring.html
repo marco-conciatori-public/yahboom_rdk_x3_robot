@@ -49,7 +49,7 @@
      "thumbs": [
        {"src": "images/wiring/rdk_x3.png", "box": [14, 44, 120, 76], "label": "RDK X3"},
        {"src": "images/wiring/arm.png", "box": [142, 40, 66, 82], "label": "arm"},
-       {"src": "images/wiring/motors.png", "box": [214, 54, 76, 56], "label": "wheels"},
+       {"src": "images/wiring/wheels.png", "box": [214, 52, 76, 60], "label": "wheels"},
        {"src": "images/wiring/lidar.png", "box": [22, 154, 82, 78], "label": "lidar"},
        {"src": "images/wiring/camera.png", "box": [122, 158, 70, 70], "label": "camera"},
        {"src": "images/wiring/speaker.png", "box": [212, 156, 74, 74], "label": "sound"}
@@ -78,8 +78,8 @@
     {"id": "pc", "parent": "robot", "label": "PC", "image": "images/wiring/laptop.png",
      "box": [1245, 580, 170, 151], "detail": "SSH, VNC, development"},
 
-    {"id": "motors", "parent": "rdk_side", "label": "4 wheel motors", "image": "images/wiring/motors.png",
-     "box": [30, 512, 172, 114], "detail": "mecanum wheels, motors with encoders"},
+    {"id": "motors", "parent": "rdk_side", "label": "4 mecanum wheels", "sub": "motors with encoders", "image": "images/wiring/wheels.png",
+     "box": [36, 462, 160, 163], "detail": "each wheel has its own motor, with an encoder"},
     {"id": "arm", "parent": "rdk_side", "label": "Arm (DOFBOT)", "image": "images/wiring/arm.png",
      "box": [60, 196, 180, 256], "detail": "6 serial bus servos; one 3-pin cable to the motor board's servo port",
      "info": "Servo 5 turns the gripper (270 degrees), servo 6 opens and closes it. The arm camera rides on the arm but is wired to the Jetson."},
@@ -124,7 +124,7 @@
     {"id": "lidar", "parent": "rdk_side", "label": "Lidar MS200", "image": "images/wiring/lidar.png",
      "box": [1290, 130, 124, 134], "detail": "with its adapter board; USB serial, /dev/ttyACM0"},
     {"id": "coral", "parent": "rdk_side", "label": "Coral USB stick", "image": "images/wiring/coral.png",
-     "box": [1262, 392, 166, 100], "detail": "Edge TPU, YOLO11 models",
+     "box": [1262, 347, 166, 100], "detail": "Edge TPU, YOLO11 models",
      "info": "Google Coral USB Accelerator."},
     {"id": "camera", "parent": "rdk_side", "label": "Main camera", "image": "images/wiring/camera.png",
      "box": [612, 622, 88, 108], "detail": "IMX219, 8 MP, 77 degrees; MIPI CSI; YOLO vision"},
@@ -177,7 +177,8 @@
     {"id": "arm_cam", "parent": "jetson_side", "label": "Arm camera", "image": "images/wiring/usb_camera.png",
      "box": [715, 580, 180, 194], "detail": "USB, 16 MP, /dev/video0"},
     {"id": "touch", "parent": "jetson_side", "label": "Touch screen", "image": "images/wiring/touch_screen.png",
-     "box": [310, 582, 290, 192], "detail": "the touch panel: HDMI picture; USB touch, which also powers it"}
+     "box": [310, 582, 290, 192], "detail": "the touch panel: HDMI picture; USB touch, which also powers it",
+     "info": "Here on its app's Controls page. When nobody touches it, it shows the robot's eyes."}
   ],
   "links": [
     {"from": "battery_2s", "to": "rosmaster", "layer": "power", "label": "7.4 V",
@@ -204,7 +205,7 @@
      "path": {"jetson_side": [[1034, 160], [1008, 160], [1008, 277.1]]}, "labelAt": {"jetson_side": [1008, 218]}},
 
     {"from": "rosmaster", "to": "motors", "layer": "drive", "label": "motors",
-     "path": {"rdk_side": [[394, 668], [348, 668], [348, 560], [202, 560]]}, "labelAt": {"rdk_side": [282, 560]}},
+     "path": {"rdk_side": [[394, 668], [348, 668], [348, 560], [198, 560]]}, "labelAt": {"rdk_side": [276, 560]}},
     {"from": "rosmaster", "to": "arm", "layer": "drive", "label": "servo bus",
      "info": "A single 3-pin cable on the board's serial servo port carries both the servos' power and the bus. The app sends the arm commands to the motor board over its serial port; the servos report their angles back. The arm kit's own expansion board, on the Jetson side, does not drive it.",
      "path": {"rdk_side": [[405, 645], [378, 645], [378, 402], [152, 402]]}, "labelAt": {"rdk_side": [290, 402]}},
@@ -214,9 +215,9 @@
      "path": {"rdk_side": [[588, 694], [588, 752], [1098, 752], [1098, 477]]}, "labelAt": {"rdk_side": [800, 752]}},
     {"from": "lidar", "to": "via_hub", "layer": "usb", "label": "USB serial",
      "info": "CH9102 USB-serial (1a86:55d4), /dev/ttyACM0; ROS2 package lidar_pub (MS200).",
-     "path": {"rdk_side": [[1292, 200], [1240, 200], [1240, 394], [1186, 394]]}, "labelAt": {"rdk_side": [1240, 290]}},
+     "path": {"rdk_side": [[1316, 217], [1236, 217], [1236, 390], [1186, 390]]}, "labelAt": {"rdk_side": [1236, 290]}},
     {"from": "coral", "to": "via_hub", "layer": "usb", "label": "USB 3", "info": "5 Gb/s (1a6e:089a until a model is loaded).",
-     "path": {"rdk_side": [[1264, 420], [1194, 420]]}},
+     "path": {"rdk_side": [[1264, 419], [1194, 419]]}},
     {"from": "via_hub", "to": "rdk_board:usb3", "layer": "usb", "label": "USB 3 + 2",
      "info": "lsusb -t: the hub's USB 3 half is on the RDK X3's USB 3 bus, its USB 2 half on port 3 of the Terminus hub.",
      "path": {"rdk_side": [[1018, 385]]}, "labelAt": {"rdk_side": [970, 385]}},
